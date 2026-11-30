@@ -317,7 +317,7 @@ export default function ClubDetailsWorkspace({
         });
       }
       const message = newStatus === 'Active' && res.emailSent === false
-        ? 'Club access is active. Use Retry Email in Club Registrations to send the approval email.'
+        ? 'Club access is active. Use Retry Invite Email in Club Registrations to send the sign-in invite.'
         : `Club status successfully updated to ${newStatus}.`;
       setFeedback({ type: 'success', message });
       setIsRejectModalOpen(false);
