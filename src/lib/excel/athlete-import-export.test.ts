@@ -862,6 +862,7 @@ describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
     const dbMembers: ExistingDbMemberRecord[] = [];
     const csvHistoryRows: any[] = [];
     const auditLogRows: any[] = [];
+    const grantedRoles: string[] = [];
     let writeCallsDuringPreview = 0;
     let currentPhase: 'preview' | 'commit' = 'preview';
 
@@ -927,8 +928,9 @@ describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
         }
         if (table === 'member_roles') {
           return {
-            insert: async () => {
+            insert: async (roles: { role: string }[]) => {
               if (currentPhase === 'preview') writeCallsDuringPreview++;
+              grantedRoles.push(...roles.map(({ role }) => role));
               return { error: null };
             },
           };
@@ -1053,6 +1055,22 @@ describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
     });
     expect(retryOut.commitResult?.idempotentReplay).toBe(true);
     expect(dbMembers.length).toBe(1);
+    expect(grantedRoles).toEqual(['MEMBER', 'ATHLETE']);
+
+    const member = await processAthleteWorkbookImport({
+      adminClient: mockAdminClient,
+      scope,
+      fileBuffer: Buffer.from(
+        'full_name,id_type,id_number,date_of_birth,gender,status\n' +
+        'Regular Member,MyKad,110203100556,2011-02-03,Female,Active\n'
+      ),
+      fileName: 'member.csv',
+      newMemberRole: 'MEMBER',
+      mode: 'commit',
+    });
+    expect(member.commitResult?.createdCount).toBe(1);
+    expect(grantedRoles).toEqual(['MEMBER', 'ATHLETE', 'MEMBER']);
+
   });
 
   it('24. parses the reference SCMS_Athlete_Bulk_Template.xlsx workbook when present', () => {

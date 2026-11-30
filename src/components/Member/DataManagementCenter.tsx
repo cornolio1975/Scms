@@ -126,6 +126,7 @@ interface DataManagementCenterProps {
   clubId?: string;
   branchId?: string;
   initialSearchFilter?: string;
+  initialNewMemberRole?: 'MEMBER' | 'ATHLETE';
   onImportSuccess?: () => void;
 }
 
@@ -159,7 +160,10 @@ const TRANSLATIONS = {
     exportBtn: 'Export Athletes to Excel',
     exportingBtn: 'Exporting Roster...',
     exportSuccessMsg: 'Successfully exported {count} athlete record(s) to {file}.',
-    importTitle: 'Bulk Import Athletes (CSV or Excel)',
+    importTitle: 'Bulk Import Members (CSV or Excel)',
+    newMemberRoleLabel: 'Add new records as',
+    memberOption: 'Member',
+    athleteOption: 'Athlete',
     importDesc:
       'Workflow: Select a CSV or Excel file → Validate & Preview (no DB writes) → Confirm Import → Audit Results.',
     limitsInfo:
@@ -169,8 +173,8 @@ const TRANSLATIONS = {
     validatingBtn: 'Validating File...',
     resetBtn: 'Clear / Choose Another File',
     previewHeader: 'Import Validation Preview (Zero Database Writes Performed)',
-    totalRows: 'Total Athlete Rows',
-    newRecords: 'New Athletes',
+    totalRows: 'Total Rows',
+    newRecords: 'New Records',
     updatedRecords: 'Updates',
     unchangedRecords: 'Unchanged',
     errorRecords: 'Errors',
@@ -228,7 +232,10 @@ const TRANSLATIONS = {
     exportBtn: 'Eksport Atlet ke Excel',
     exportingBtn: 'Mengeksport Senarai...',
     exportSuccessMsg: 'Berjaya mengeksport {count} rekod atlet ke {file}.',
-    importTitle: 'Import Pukal Atlet (CSV atau Excel)',
+    importTitle: 'Import Pukal Ahli (CSV atau Excel)',
+    newMemberRoleLabel: 'Tambah rekod baharu sebagai',
+    memberOption: 'Ahli',
+    athleteOption: 'Atlet',
     importDesc:
       'Aliran kerja: Pilih fail CSV atau Excel → Sahkan & Pratonton (tiada perubahan DB) → Sahkan Import → Keputusan Audit.',
     limitsInfo:
@@ -274,6 +281,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
   clubId: propClubId,
   branchId: propBranchId,
   initialSearchFilter = '',
+  initialNewMemberRole = 'ATHLETE',
   onImportSuccess,
 }) => {
   const { currentUser, activeClub, activeBranch, activeRole } = useAuth();
@@ -282,6 +290,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
 
   const [lang, setLang] = useState<'en' | 'ms'>('en');
   const t = TRANSLATIONS[lang];
+  const [newMemberRole, setNewMemberRole] = useState(initialNewMemberRole);
 
   useEffect(() => {
     const saved =
@@ -718,6 +727,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
         formData.append('branchId', selectedBranchId);
       }
       formData.append('mode', 'commit');
+      formData.append('newMemberRole', newMemberRole);
       formData.append('allowPartial', allowPartial ? 'true' : 'false');
       if (idempotencyKey) {
         formData.append('idempotencyKey', idempotencyKey);
@@ -1183,6 +1193,19 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
           <Info className="w-4 h-4 text-indigo-500 shrink-0" />
           <span>{t.limitsInfo}</span>
         </div>
+
+        <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+          {t.newMemberRoleLabel}
+          <select
+            value={newMemberRole}
+            onChange={(event) => setNewMemberRole(event.target.value === 'MEMBER' ? 'MEMBER' : 'ATHLETE')}
+            disabled={Boolean(selectedFile)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+          >
+            <option value="MEMBER">{t.memberOption}</option>
+            <option value="ATHLETE">{t.athleteOption}</option>
+          </select>
+        </label>
 
         {/* File Picker Area */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">

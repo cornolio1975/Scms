@@ -412,6 +412,7 @@ export async function processAthleteWorkbookImport(params: {
   scope: ResolvedOperatorScope;
   fileBuffer: Buffer;
   fileName: string;
+  newMemberRole?: 'MEMBER' | 'ATHLETE';
   mode: 'preview' | 'commit';
   allowPartial?: boolean;
   idempotencyKey?: string | null;
@@ -425,6 +426,7 @@ export async function processAthleteWorkbookImport(params: {
     scope,
     fileBuffer,
     fileName,
+    newMemberRole = 'ATHLETE',
     mode,
     allowPartial = false,
     idempotencyKey,
@@ -576,9 +578,8 @@ export async function processAthleteWorkbookImport(params: {
         .substring(2, 6)
         .toUpperCase()}`;
 
-      const sportData: Record<string, unknown> = {
-        preferredDiscipline: 'Kumite',
-      };
+      const sportData: Record<string, unknown> = {};
+      if (newMemberRole === 'ATHLETE') sportData.preferredDiscipline = 'Kumite';
       if (d.belt_rank) {
         sportData.beltRank = d.belt_rank;
         sportData.rankName = d.belt_rank;
@@ -649,23 +650,14 @@ export async function processAthleteWorkbookImport(params: {
         continue;
       }
 
-      // Insert MEMBER and ATHLETE roles into member_roles
-      await adminClient.from('member_roles').insert([
-        {
-          member_id: inserted.id,
-          role: 'MEMBER',
-          club_id: scope.targetClub.id,
-          branch_id: d.branch_id || null,
-          granted_by: scope.userId,
-        },
-        {
-          member_id: inserted.id,
-          role: 'ATHLETE',
-          club_id: scope.targetClub.id,
-          branch_id: d.branch_id || null,
-          granted_by: scope.userId,
-        },
-      ]);
+      const memberRoles = newMemberRole === 'ATHLETE' ? ['MEMBER', 'ATHLETE'] : ['MEMBER'];
+      await adminClient.from('member_roles').insert(memberRoles.map((role) => ({
+        member_id: inserted.id,
+        role,
+        club_id: scope.targetClub.id,
+        branch_id: d.branch_id || null,
+        granted_by: scope.userId,
+      })));
 
       createdCount++;
       affectedMemberIds.push(inserted.id);
@@ -743,6 +735,9 @@ export async function processAthleteWorkbookImport(params: {
         .eq('id', existing.id)
         .eq('club_id', scope.targetClub.id);
 
+      if (scope.targetBranch) {
+        updateQuery = updateQuery.eq('branch_id', scope.targetBranch.id);
+      }
       if (d.updated_at) {
         updateQuery = updateQuery.eq('updated_at', existing.updated_at);
       }

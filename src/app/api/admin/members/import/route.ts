@@ -86,6 +86,7 @@ export async function POST(request: Request) {
     const file = formData.get('file');
     const clubId = formData.get('clubId') as string | null;
     const branchId = formData.get('branchId') as string | null;
+    const newMemberRole = formData.get('newMemberRole') === 'MEMBER' ? 'MEMBER' : 'ATHLETE';
     const rawMode = (formData.get('mode') as string | null) || 'preview';
     const mode: 'preview' | 'commit' =
       rawMode.toLowerCase() === 'commit' ? 'commit' : 'preview';
@@ -140,6 +141,7 @@ export async function POST(request: Request) {
       scope,
       fileBuffer,
       fileName: file.name,
+      newMemberRole,
       mode,
       allowPartial,
       idempotencyKey,
