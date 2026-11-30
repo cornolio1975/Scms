@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
-import { generateAthleteWorkbook } from '@/lib/excel/athlete-workbook';
+import { ATHLETE_BASE_COLUMNS, generateAthleteWorkbook } from '@/lib/excel/athlete-workbook';
 import {
   ScopeAuthorizationError,
   getServiceAdminClient,
@@ -45,7 +45,8 @@ export async function GET(request: Request) {
       branchId,
     });
 
-    const buffer = generateAthleteWorkbook({
+    const csv = searchParams.get('format') === 'csv';
+    const buffer = csv ? Buffer.from(`\uFEFF${ATHLETE_BASE_COLUMNS.join(',')}\r\n`) : generateAthleteWorkbook({
       mode: 'template',
       club: scope.targetClub,
       selectedBranch: scope.targetBranch,
@@ -58,13 +59,14 @@ export async function GET(request: Request) {
     const branchSlug = scope.targetBranch
       ? `_${slugifyFileNamePart(scope.targetBranch.name)}`
       : '';
-    const fileName = `SCMS_Athlete_Bulk_Template_${clubSlug}${branchSlug}.xlsx`;
+    const fileName = `SCMS_Athlete_Bulk_Template_${clubSlug}${branchSlug}.${csv ? 'csv' : 'xlsx'}`;
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
-        'Content-Type':
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Type': csv
+          ? 'text/csv; charset=utf-8'
+          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'Content-Disposition': `attachment; filename="${fileName}"`,
         'Cache-Control': 'no-store',
       },

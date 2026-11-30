@@ -23,6 +23,7 @@ import {
   Check,
   X,
   UserPlus,
+  Upload,
   Scale,
   Ruler,
   GitBranch,
@@ -54,6 +55,7 @@ export default function MembersDirectory({
   
   // Navigation Tabs state
   const [activeTab, setActiveTab] = useState<MemberTab>(initialTab);
+  const [importFromAddMember, setImportFromAddMember] = useState(false);
 
   useEffect(() => {
     if (initialTab) {
@@ -1334,7 +1336,10 @@ export default function MembersDirectory({
         </button>
 
         <button
-          onClick={() => setActiveTab('data-management')}
+          onClick={() => {
+            setImportFromAddMember(false);
+            setActiveTab('data-management');
+          }}
           className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 whitespace-nowrap ${
             activeTab === 'data-management'
               ? 'border-[#0284C7] text-[#0284C7] bg-sky-50/50'
@@ -2018,9 +2023,11 @@ export default function MembersDirectory({
       {activeTab === 'data-management' && (
         <div className="animate-fade-in">
           <DataManagementCenter
+            key={importFromAddMember ? 'member-import' : 'athlete-data'}
             clubId={currentClubId}
             branchId={currentBranchId === '__ALL__' ? undefined : currentBranchId}
             initialSearchFilter={searchQuery}
+            initialNewMemberRole={importFromAddMember ? 'MEMBER' : 'ATHLETE'}
             onImportSuccess={fetchMembers}
           />
         </div>
@@ -2173,6 +2180,21 @@ export default function MembersDirectory({
                 <X size={18} />
               </button>
             </div>
+
+            {isBranchManager && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddModalOpen(false);
+                  setImportFromAddMember(true);
+                  setActiveTab('data-management');
+                }}
+                className="flex w-full items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-800 hover:bg-sky-100"
+              >
+                <Upload size={16} />
+                Bulk Upload Members (CSV or Excel)
+              </button>
+            )}
 
             <form onSubmit={handleAddMemberSubmit} className="space-y-4">
               <div>

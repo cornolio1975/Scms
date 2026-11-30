@@ -126,6 +126,7 @@ interface DataManagementCenterProps {
   clubId?: string;
   branchId?: string;
   initialSearchFilter?: string;
+  initialNewMemberRole?: 'MEMBER' | 'ATHLETE';
   onImportSuccess?: () => void;
 }
 
@@ -133,7 +134,7 @@ const TRANSLATIONS = {
   en: {
     title: 'Athlete Data Management Center',
     subtitle:
-      'Download scoped Excel templates, bulk import new or updated athlete rosters, and export authoritative club or branch records.',
+      'Download CSV or scoped Excel templates, bulk import new or updated athlete rosters, and export authoritative club or branch records.',
     scopeHeader: '1. Select Destination Club & Branch Scope',
     clubLabel: 'Authorized Club',
     branchLabel: 'Branch Scope',
@@ -141,10 +142,11 @@ const TRANSLATIONS = {
     destinationBanner: 'Active Target Scope',
     clubWideBadge: 'Club-Wide Scope',
     branchScopedBadge: 'Branch-Specific Scope',
-    templateTitle: 'Download Excel Template',
+    templateTitle: 'Download Import Templates',
     templateDesc:
       'Generates a real .xlsx workbook with "Athletes" (500 entry rows, frozen headers, dropdowns, text-protected IDs) and "Guide" (field dictionary & authorized branch IDs).',
     downloadTemplateBtn: 'Download Scoped .xlsx Template',
+    downloadCsvTemplateBtn: 'Download CSV Template',
     downloadingTemplate: 'Generating Template...',
     exportTitle: 'Export Athletes (.xlsx)',
     exportDesc:
@@ -158,18 +160,21 @@ const TRANSLATIONS = {
     exportBtn: 'Export Athletes to Excel',
     exportingBtn: 'Exporting Roster...',
     exportSuccessMsg: 'Successfully exported {count} athlete record(s) to {file}.',
-    importTitle: 'Bulk Import Athletes (.xlsx)',
+    importTitle: 'Bulk Import Members (CSV or Excel)',
+    newMemberRoleLabel: 'Add new records as',
+    memberOption: 'Member',
+    athleteOption: 'Athlete',
     importDesc:
-      'Workflow: Select .xlsx file → Validate & Preview (no DB writes) → Confirm Import → Audit Results.',
+      'Workflow: Select a CSV or Excel file → Validate & Preview (no DB writes) → Confirm Import → Audit Results.',
     limitsInfo:
-      'Supported limits: .xlsx workbook only • Max 5 MB • Max 2,000 athlete rows • Formulas, macros, and external links are rejected.',
-    selectFileBtn: 'Select Excel (.xlsx) Workbook',
+      'Supported limits: UTF-8 CSV or Excel (.xlsx) • Max 5 MB • Max 2,000 athlete rows • Formulas, macros, and external links are rejected.',
+    selectFileBtn: 'Select CSV or Excel File',
     validateBtn: 'Validate & Preview',
-    validatingBtn: 'Validating Workbook...',
+    validatingBtn: 'Validating File...',
     resetBtn: 'Clear / Choose Another File',
     previewHeader: 'Import Validation Preview (Zero Database Writes Performed)',
-    totalRows: 'Total Athlete Rows',
-    newRecords: 'New Athletes',
+    totalRows: 'Total Rows',
+    newRecords: 'New Records',
     updatedRecords: 'Updates',
     unchangedRecords: 'Unchanged',
     errorRecords: 'Errors',
@@ -184,10 +189,10 @@ const TRANSLATIONS = {
     updatedLabel: 'Updated',
     unchangedLabel: 'Unchanged',
     failedLabel: 'Failed / Skipped',
-    importAnotherBtn: 'Import Another Workbook',
-    errorTableTitle: 'Validation Errors (By Excel Row Number)',
+    importAnotherBtn: 'Import Another File',
+    errorTableTitle: 'Validation Errors by Row Number',
     previewTableTitle: 'Row-by-Row Preview',
-    colRow: 'Excel Row',
+    colRow: 'File Row',
     colAction: 'Action',
     colName: 'Full Name',
     colId: 'ID Type / Number',
@@ -201,7 +206,7 @@ const TRANSLATIONS = {
   ms: {
     title: 'Pusat Pengurusan Data Atlet',
     subtitle:
-      'Muat turun templat Excel mengikut skop, import pukal senarai atlet baharu atau dikemas kini, dan eksport rekod rasmi kelab atau cawangan.',
+      'Muat turun templat CSV atau Excel mengikut skop, import pukal senarai atlet baharu atau dikemas kini, dan eksport rekod rasmi kelab atau cawangan.',
     scopeHeader: '1. Pilih Skop Kelab & Cawangan Sasaran',
     clubLabel: 'Kelab Dibenarkan',
     branchLabel: 'Skop Cawangan',
@@ -209,10 +214,11 @@ const TRANSLATIONS = {
     destinationBanner: 'Skop Sasaran Aktif',
     clubWideBadge: 'Skop Seluruh Kelab',
     branchScopedBadge: 'Skop Cawangan Khusus',
-    templateTitle: 'Muat Turun Templat Excel',
+    templateTitle: 'Muat Turun Templat Import',
     templateDesc:
       'Menjana buku kerja .xlsx sebenar dengan helaian "Athletes" (500 baris kemasukan, pengepala beku, menu pilihan) dan "Guide" (panduan medan & ID cawangan).',
     downloadTemplateBtn: 'Muat Turun Templat .xlsx',
+    downloadCsvTemplateBtn: 'Muat Turun Templat CSV',
     downloadingTemplate: 'Menjana Templat...',
     exportTitle: 'Eksport Atlet (.xlsx)',
     exportDesc:
@@ -226,12 +232,15 @@ const TRANSLATIONS = {
     exportBtn: 'Eksport Atlet ke Excel',
     exportingBtn: 'Mengeksport Senarai...',
     exportSuccessMsg: 'Berjaya mengeksport {count} rekod atlet ke {file}.',
-    importTitle: 'Import Pukal Atlet (.xlsx)',
+    importTitle: 'Import Pukal Ahli (CSV atau Excel)',
+    newMemberRoleLabel: 'Tambah rekod baharu sebagai',
+    memberOption: 'Ahli',
+    athleteOption: 'Atlet',
     importDesc:
-      'Aliran kerja: Pilih fail .xlsx → Sahkan & Pratonton (tiada perubahan DB) → Sahkan Import → Keputusan Audit.',
+      'Aliran kerja: Pilih fail CSV atau Excel → Sahkan & Pratonton (tiada perubahan DB) → Sahkan Import → Keputusan Audit.',
     limitsInfo:
-      'Had disokong: Fail .xlsx sahaja • Maks 5 MB • Maks 2,000 baris atlet • Formula, makro dan pautan luar ditolak.',
-    selectFileBtn: 'Pilih Buku Kerja Excel (.xlsx)',
+      'Had disokong: CSV UTF-8 atau Excel (.xlsx) • Maks 5 MB • Maks 2,000 baris atlet • Formula, makro dan pautan luar ditolak.',
+    selectFileBtn: 'Pilih Fail CSV atau Excel',
     validateBtn: 'Sahkan & Pratonton',
     validatingBtn: 'Mengesahkan Fail...',
     resetBtn: 'Padam / Pilih Fail Lain',
@@ -253,9 +262,9 @@ const TRANSLATIONS = {
     unchangedLabel: 'Tidak Berubah',
     failedLabel: 'Gagal / Dilangkau',
     importAnotherBtn: 'Import Buku Kerja Lain',
-    errorTableTitle: 'Senarai Ralat Pengesahan (Mengikut Baris Excel)',
+    errorTableTitle: 'Senarai Ralat Pengesahan (Mengikut Baris Fail)',
     previewTableTitle: 'Pratonton Baris demi Baris',
-    colRow: 'Baris Excel',
+    colRow: 'Baris Fail',
     colAction: 'Tindakan',
     colName: 'Nama Penuh',
     colId: 'Jenis / No. Pengenalan',
@@ -272,6 +281,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
   clubId: propClubId,
   branchId: propBranchId,
   initialSearchFilter = '',
+  initialNewMemberRole = 'ATHLETE',
   onImportSuccess,
 }) => {
   const { currentUser, activeClub, activeBranch, activeRole } = useAuth();
@@ -280,6 +290,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
 
   const [lang, setLang] = useState<'en' | 'ms'>('en');
   const t = TRANSLATIONS[lang];
+  const [newMemberRole, setNewMemberRole] = useState(initialNewMemberRole);
 
   useEffect(() => {
     const saved =
@@ -548,12 +559,12 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
   };
 
   // 1. Download Scoped Template
-  const handleDownloadTemplate = async () => {
+  const handleDownloadTemplate = async (format: 'csv' | 'xlsx') => {
     if (!selectedClubId) return;
     setDownloadingTemplate(true);
     setGeneralError(null);
     try {
-      const params = new URLSearchParams({ clubId: selectedClubId });
+      const params = new URLSearchParams({ clubId: selectedClubId, format });
       if (selectedBranchId && selectedBranchId !== 'ALL') {
         params.set('branchId', selectedBranchId);
       }
@@ -568,7 +579,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
       const disposition = res.headers.get('Content-Disposition') || '';
       const fileMatch = /filename="([^"]+)"/.exec(disposition);
       const fileName =
-        fileMatch?.[1] || 'SCMS_Athlete_Bulk_Template.xlsx';
+        fileMatch?.[1] || `SCMS_Athlete_Bulk_Template.${format}`;
 
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -688,13 +699,13 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
 
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || 'Failed to validate workbook.');
+        throw new Error(json.error || 'Failed to validate import file.');
       }
 
       setValidationResult(json.validation);
     } catch (err: unknown) {
       setGeneralError(
-        err instanceof Error ? err.message : 'Workbook validation failed.'
+        err instanceof Error ? err.message : 'Import file validation failed.'
       );
     } finally {
       setValidating(false);
@@ -716,6 +727,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
         formData.append('branchId', selectedBranchId);
       }
       formData.append('mode', 'commit');
+      formData.append('newMemberRole', newMemberRole);
       formData.append('allowPartial', allowPartial ? 'true' : 'false');
       if (idempotencyKey) {
         formData.append('idempotencyKey', idempotencyKey);
@@ -1027,7 +1039,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
 
           <button
             type="button"
-            onClick={handleDownloadTemplate}
+            onClick={() => handleDownloadTemplate('xlsx')}
             disabled={!selectedClubId || downloadingTemplate}
             className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 transition shadow-sm"
           >
@@ -1042,6 +1054,14 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
                 {t.downloadTemplateBtn}
               </>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownloadTemplate('csv')}
+            disabled={!selectedClubId || downloadingTemplate}
+            className="w-full rounded-lg border border-indigo-300 px-4 py-2.5 text-sm font-semibold text-indigo-700 disabled:opacity-50"
+          >
+            {t.downloadCsvTemplateBtn}
           </button>
         </div>
 
@@ -1174,12 +1194,25 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
           <span>{t.limitsInfo}</span>
         </div>
 
+        <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+          {t.newMemberRoleLabel}
+          <select
+            value={newMemberRole}
+            onChange={(event) => setNewMemberRole(event.target.value === 'MEMBER' ? 'MEMBER' : 'ATHLETE')}
+            disabled={Boolean(selectedFile)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+          >
+            <option value="MEMBER">{t.memberOption}</option>
+            <option value="ATHLETE">{t.athleteOption}</option>
+          </select>
+        </label>
+
         {/* File Picker Area */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <input
             ref={fileInputRef}
             type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={handleFileChange}
             className="hidden"
             id="dm-xlsx-upload"

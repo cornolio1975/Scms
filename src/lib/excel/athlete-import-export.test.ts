@@ -126,6 +126,55 @@ function makeValidationContext(
   };
 }
 
+describe('SCMS athlete CSV import', () => {
+  const headers = 'full_name,id_type,id_number,date_of_birth,gender,status';
+  const values = 'Test Athlete,MyKad,080519100123,2008-05-19,Male,Active';
+  const branchContext = makeValidationContext({
+    targetBranch: BRANCH_A1,
+    requireBranchScope: true,
+  });
+
+  it('keeps leading zeros and handles UTF-8 BOM, quoted commas, quotes and newlines in the assigned branch', () => {
+    const csv = '\uFEFF' + headers + ',notes\r\n' +
+      values + ',"Quoted ""note"", with a comma\r\nand a second line"\r\n';
+    const result = validateAthleteWorkbook(Buffer.from(csv), branchContext, 'csv');
+
+    expect(result.valid).toBe(true);
+    expect(result.newCount).toBe(1);
+    expect(result.rows[0].data).toMatchObject({
+      branch_id: BRANCH_A1.id,
+      id_number: '080519100123',
+      notes: 'Quoted "note", with a comma\r\nand a second line',
+    });
+  });
+
+  it('rejects a row targeting another branch', () => {
+    const csv = headers + ',branch_id\n' + values + ',' + BRANCH_A2.id;
+    const result = validateAthleteWorkbook(Buffer.from(csv), branchContext, 'csv');
+    expect(result.rowErrors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'UNAUTHORIZED_BRANCH_SCOPE' })])
+    );
+  });
+
+  it('rejects malformed CSV and applies the shared formula check', () => {
+    const malformed = validateAthleteWorkbook(Buffer.from(headers + '\n"unterminated'), branchContext, 'csv');
+    expect(malformed.workbookErrors[0].code).toBe('INVALID_CSV');
+    const formula = headers + '\n' + values.replace('Test Athlete', '=1+1');
+    const result = validateAthleteWorkbook(Buffer.from(formula), branchContext, 'csv');
+    expect(result.rowErrors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'FORMULA_NOT_ALLOWED' })])
+    );
+  });
+
+  it('requires a complete template when updating a saved athlete', () => {
+    const csv = headers + ',athlete_id\n' + values + ',79d1aac8-1b9c-4ec3-87dc-4dffd738c965';
+    const result = validateAthleteWorkbook(Buffer.from(csv), branchContext, 'csv');
+    expect(result.workbookErrors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'notes', code: 'MISSING_REQUIRED_HEADER' })])
+    );
+  });
+});
+
 describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
   it('1. generates a scoped .xlsx template with 500 blank rows, Athletes & Guide sheets, and authorized branch IDs', () => {
     const buffer = generateAthleteWorkbook({
@@ -813,6 +862,7 @@ describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
     const dbMembers: ExistingDbMemberRecord[] = [];
     const csvHistoryRows: any[] = [];
     const auditLogRows: any[] = [];
+    const grantedRoles: string[] = [];
     let writeCallsDuringPreview = 0;
     let currentPhase: 'preview' | 'commit' = 'preview';
 
@@ -878,8 +928,9 @@ describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
         }
         if (table === 'member_roles') {
           return {
-            insert: async () => {
+            insert: async (roles: { role: string }[]) => {
               if (currentPhase === 'preview') writeCallsDuringPreview++;
+              grantedRoles.push(...roles.map(({ role }) => role));
               return { error: null };
             },
           };
@@ -1004,6 +1055,22 @@ describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
     });
     expect(retryOut.commitResult?.idempotentReplay).toBe(true);
     expect(dbMembers.length).toBe(1);
+    expect(grantedRoles).toEqual(['MEMBER', 'ATHLETE']);
+
+    const member = await processAthleteWorkbookImport({
+      adminClient: mockAdminClient,
+      scope,
+      fileBuffer: Buffer.from(
+        'full_name,id_type,id_number,date_of_birth,gender,status\n' +
+        'Regular Member,MyKad,110203100556,2011-02-03,Female,Active\n'
+      ),
+      fileName: 'member.csv',
+      newMemberRole: 'MEMBER',
+      mode: 'commit',
+    });
+    expect(member.commitResult?.createdCount).toBe(1);
+    expect(grantedRoles).toEqual(['MEMBER', 'ATHLETE', 'MEMBER']);
+
   });
 
   it('24. parses the reference SCMS_Athlete_Bulk_Template.xlsx workbook when present', () => {
