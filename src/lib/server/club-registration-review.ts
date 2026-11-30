@@ -1,7 +1,8 @@
 import nodemailer from 'nodemailer';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const sender = 'noreply_scms@spaportdatasolution.org';
+const senderDomain = 'spsportdatasolution.org';
+const sender = `noreply_scms@${senderDomain}`;
 const loginUrl = 'https://scms.spsportdatasolution.org/login';
 const forgotPasswordUrl = 'https://scms.spsportdatasolution.org/forgot-password';
 
@@ -75,10 +76,10 @@ export async function reviewClubRegistration(
     const delivery = await mailer.sendMail({
       from: { name: 'SCMS', address: sender },
       to: account.user.email,
-      messageId: `<club-approval-${requestId}@spaportdatasolution.org>`,
-      subject: 'Your SCMS club registration has been approved',
+      messageId: `<club-approval-${requestId}@${senderDomain}>`,
+      subject: 'You’re invited to sign in as your SCMS club administrator',
       text: [
-        'Your club registration has been approved. Your SCMS club administrator account is ready.',
+        'Your club registration has been approved. You can now manage your club as a club administrator in SCMS.',
         `Sign in with your registered email and password: ${loginUrl}`,
         `If you did not choose a password or need a new one, use Forgot Password: ${forgotPasswordUrl}`,
       ].join('\n\n'),
