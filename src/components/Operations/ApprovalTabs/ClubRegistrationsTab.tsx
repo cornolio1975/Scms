@@ -110,10 +110,12 @@ export default function ClubRegistrationsTab() {
         setRequests(current => current.map(row => row.id === requestId
           ? { ...row, status: 'APPROVED', approval_email_status: 'PENDING' }
           : row));
-        setNotice('Club access is active. The approval email is pending. Use Retry Email to send it.');
+        setNotice('Club access is active. The sign-in invite is pending. Use Retry Invite Email to send it.');
       } else {
         setRequests(current => current.filter(row => row.id !== requestId));
-        if (result.emailSent) setNotice('Club approved and approval email submitted for delivery.');
+        if (result.emailSent) setNotice(action === 'APPROVE'
+          ? 'Club approved and sign-in invite submitted for delivery.'
+          : 'Sign-in invite submitted for delivery.');
       }
     } catch {
       setNotice('Unable to reach SCMS. Try again.');
@@ -147,7 +149,7 @@ export default function ClubRegistrationsTab() {
               <div className="flex items-center space-x-2">
                 <h3 className="text-lg font-bold text-slate-900">{req.clubs?.name}</h3>
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase tracking-wider">
-                  {req.status === 'APPROVED' ? 'Approved · Email Pending' : 'Pending Approval'}
+                  {req.status === 'APPROVED' ? 'Approved · Invite Pending' : 'Pending Approval'}
                 </span>
               </div>
               <p className="text-sm text-slate-500 mt-1">Reg No: {req.clubs?.registration_no || 'N/A'}</p>
@@ -177,7 +179,7 @@ export default function ClubRegistrationsTab() {
               className="flex-1 flex items-center justify-center space-x-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-sm transition-colors"
             >
               <CheckCircle size={16} />
-              <span>{req.status === 'APPROVED' ? 'Retry Email' : 'Approve'}</span>
+              <span>{req.status === 'APPROVED' ? 'Retry Invite Email' : 'Approve & Send Invite'}</span>
             </button>
             {req.status !== 'APPROVED' && <button
               disabled={submitting}
