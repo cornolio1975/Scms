@@ -15,5 +15,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test scripts/test-athlete-sources.cjs
+      - run: npm run test:athletes
       - run: npm run typecheck
       - run: npm run build

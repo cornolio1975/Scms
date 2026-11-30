@@ -96,16 +96,16 @@ export async function POST(request: Request) {
 
     if (!file || !(file instanceof File)) {
       return NextResponse.json(
-        { error: 'Please select a valid Excel (.xlsx) workbook to upload.' },
+        { error: 'Please select a CSV or Excel (.xlsx) file to upload.' },
         { status: 400 }
       );
     }
 
-    if (!file.name.toLowerCase().endsWith('.xlsx')) {
+    if (!/\.(csv|xlsx)$/i.test(file.name)) {
       return NextResponse.json(
         {
           error:
-            'Unsupported file format. Only Excel (.xlsx) workbooks are supported.',
+            'Unsupported file format. Choose CSV or Excel (.xlsx).',
           code: 'INVALID_FILE_EXTENSION',
         },
         { status: 400 }

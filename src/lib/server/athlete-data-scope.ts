@@ -450,6 +450,7 @@ export async function processAthleteWorkbookImport(params: {
     existingMembersByIdGlobal.set(m.id.toLowerCase(), m);
   }
 
+  const format = fileName.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
   const validation = validateAthleteWorkbook(fileBuffer, {
     targetClub: scope.targetClub,
     targetBranch: scope.targetBranch,
@@ -460,7 +461,7 @@ export async function processAthleteWorkbookImport(params: {
     existingClubMembers,
     existingMembersByIdGlobal,
     referenceDate,
-  });
+  }, format);
 
   if (mode === 'preview') {
     return { validation };

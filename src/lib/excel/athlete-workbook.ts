@@ -9,6 +9,7 @@ import {
   isoDateToExcelSerial,
   parseXlsxWorkbook,
 } from './xlsx-engine';
+import { parseAthleteCsv } from './athlete-csv';
 
 export const ATHLETE_BASE_COLUMNS = [
   'athlete_id',
@@ -1060,7 +1061,8 @@ function parseAndValidateDateOfBirth(
  */
 export function validateAthleteWorkbook(
   buffer: Buffer,
-  context: ValidateWorkbookContext
+  context: ValidateWorkbookContext,
+  format: 'csv' | 'xlsx' = 'xlsx'
 ): WorkbookValidationResult {
   const {
     targetClub,
@@ -1083,11 +1085,13 @@ export function validateAthleteWorkbook(
 
   let workbook;
   try {
-    workbook = parseXlsxWorkbook(buffer);
+    workbook = format === 'csv'
+      ? parseAthleteCsv(buffer, ATHLETE_ALL_COLUMNS.length)
+      : parseXlsxWorkbook(buffer);
   } catch (err) {
     const code = err instanceof WorkbookSecurityError ? err.code : 'INVALID_WORKBOOK';
     const message =
-      err instanceof Error ? err.message : 'Failed to parse .xlsx workbook.';
+      err instanceof Error ? err.message : 'Failed to parse import file.';
     const wbErr: RowValidationError = {
       rowNumber: 0,
       field: 'workbook',
@@ -1189,7 +1193,16 @@ export function validateAthleteWorkbook(
     headerNameToIndex.set(typedHeader, colIdx);
   }
 
-  for (const reqHeader of ATHLETE_BASE_COLUMNS) {
+  const athleteIdColumn = headerNameToIndex.get('athlete_id');
+  const hasUpdates = athleteIdColumn !== undefined && athletesSheet.rows.some(
+    (row) => row !== headerRow && cellToString(row.cells.get(athleteIdColumn)) !== ''
+  );
+  // Updates need the full record so omitted CSV columns cannot clear saved values.
+  const requiredHeaders = format === 'csv' && !hasUpdates
+    ? ['full_name', 'id_type', 'id_number', 'date_of_birth', 'gender', 'status'] as const
+    : ATHLETE_BASE_COLUMNS;
+
+  for (const reqHeader of requiredHeaders) {
     if (!headerNameToIndex.has(reqHeader)) {
       workbookErrors.push({
         rowNumber: headerRow.rowNumber,

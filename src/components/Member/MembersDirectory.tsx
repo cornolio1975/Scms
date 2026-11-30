@@ -23,6 +23,7 @@ import {
   Check,
   X,
   UserPlus,
+  Upload,
   Scale,
   Ruler,
   GitBranch,
@@ -2173,6 +2174,20 @@ export default function MembersDirectory({
                 <X size={18} />
               </button>
             </div>
+
+            {isBranchManager && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddModalOpen(false);
+                  setActiveTab('data-management');
+                }}
+                className="flex w-full items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-800 hover:bg-sky-100"
+              >
+                <Upload size={16} />
+                Bulk Upload Members (CSV or Excel)
+              </button>
+            )}
 
             <form onSubmit={handleAddMemberSubmit} className="space-y-4">
               <div>
