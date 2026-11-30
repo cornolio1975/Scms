@@ -30,22 +30,14 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   const pathname = request.nextUrl.pathname;
 
-  function redirectWithinSite(location: string) {
-    const response = new NextResponse(null, { status: 307, headers: { Location: location } });
-    for (const cookie of supabaseResponse.cookies.getAll()) {
-      response.cookies.set(cookie);
-    }
-    return response;
-  }
-
   // Protect Dashboard Routes
   if (pathname.startsWith('/dashboard')) {
     if (!user) {
-      return redirectWithinSite('/login');
+      return NextResponse.redirect(new URL('/login', request.url))
     }
 
     if (user.app_metadata?.must_change_password || user.user_metadata?.temp_password) {
-      return redirectWithinSite('/update-password');
+      return NextResponse.redirect(new URL('/update-password', request.url))
     }
 
     const { data: roles, error: rolesError } = await supabase.from('user_roles')
@@ -62,11 +54,10 @@ export async function middleware(request: NextRequest) {
         return new NextResponse('Forbidden: assigned branch only', { status: 403 });
       }
       if (pathname !== '/dashboard/branch' && pathname !== '/dashboard/profile') {
-        const params = new URLSearchParams();
-        if (matchedAssignment.club_id) params.set('club_id', matchedAssignment.club_id);
-        if (matchedAssignment.branch_id) params.set('branch_id', matchedAssignment.branch_id);
-        const query = params.toString();
-        return redirectWithinSite(query ? `/dashboard/branch?${query}` : '/dashboard/branch');
+        const url = new URL('/dashboard/branch', request.url);
+        if (matchedAssignment.club_id) url.searchParams.set('club_id', matchedAssignment.club_id);
+        if (matchedAssignment.branch_id) url.searchParams.set('branch_id', matchedAssignment.branch_id);
+        return NextResponse.redirect(url);
       }
     }
     const role = roles?.find(r => ['SUPERADMIN', 'CLUB_ADMIN'].includes(r.role))?.role || manager?.role || roles?.[0]?.role || 'MEMBER';
@@ -74,13 +65,13 @@ export async function middleware(request: NextRequest) {
     // Route Protection Logic
     if (pathname.startsWith('/dashboard/club') && !['SUPERADMIN', 'CLUB_ADMIN'].includes(role)) {
       if (role === 'BRANCH_MANAGER') {
-        return redirectWithinSite('/dashboard/branch');
+        return NextResponse.redirect(new URL('/dashboard/branch', request.url));
       }
-      return redirectWithinSite('/dashboard');
+      return NextResponse.redirect(new URL('/dashboard', request.url)); // Default fallback
     }
 
     if (pathname.startsWith('/dashboard/branch') && !['SUPERADMIN', 'CLUB_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(role)) {
-      return redirectWithinSite('/dashboard');
+      return NextResponse.redirect(new URL('/dashboard', request.url));
     }
   }
 
