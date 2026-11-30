@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
-  const next = requestUrl.searchParams.get('next') ?? '/dashboard';
+  const next = requestUrl.searchParams.get('next');
 
   // If Supabase redirects with an error from the OAuth provider (like Google)
   const authError = requestUrl.searchParams.get('error');
@@ -19,6 +19,9 @@ export async function GET(request: Request) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      if (next && next.startsWith('/') && !next.startsWith('//')) {
+        return NextResponse.redirect(new URL(next, requestUrl.origin));
+      }
       // Redirect to the correct dashboard based on authoritative DB role
       const { getDashboardRouteForUser } = await import('@/utils/auth-routing');
       const { route } = await getDashboardRouteForUser();

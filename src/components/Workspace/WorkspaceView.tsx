@@ -206,7 +206,16 @@ export default function WorkspaceView({
             )}
 
             {currentModule === 'all-clubs' && (
-              <AllClubsManagement />
+              isSuperAdmin ? (
+                <AllClubsManagement />
+              ) : (
+                <ClubManagement
+                  key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                  clubId={activeClub?.id || clubId}
+                  branchId={activeBranch?.id || branchId}
+                  initialTab="profile"
+                />
+              )
             )}
 
             {(currentModule === 'club' ||

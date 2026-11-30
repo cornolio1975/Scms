@@ -48,7 +48,7 @@ interface MenuItem {
   icon: React.ElementType;
   roles?: string[]; // If undefined, visible to all
   badge?: number | string;
-  subItems?: { id: string; label: string }[];
+  subItems?: { id: string; label: string; roles?: string[] }[];
 }
 
 export default function Sidebar({
@@ -101,7 +101,7 @@ export default function Sidebar({
           icon: Building2,
           roles: ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN', 'CLUB_CO_ADMIN', 'OBSERVER'],
           subItems: [
-            { id: 'all-clubs', label: 'All Clubs Directory' },
+            { id: 'all-clubs', label: 'All Clubs Directory', roles: ['SUPERADMIN', 'SYSTEM_ADMIN'] },
             { id: 'club-profile', label: 'Club Profile' },
             { id: 'onboarding', label: 'Onboarding Wizard' },
           ],
@@ -359,7 +359,9 @@ export default function Sidebar({
                   {/* Subitems */}
                   {!collapsed && item.subItems && isSubExpanded && (
                     <div className="pl-9 pr-1 py-1 space-y-1">
-                      {item.subItems.map(sub => {
+                      {item.subItems
+                        .filter(sub => !sub.roles || sub.roles.includes(activeRole))
+                        .map(sub => {
                         const isSubActive = currentModule === sub.id;
                         return (
                           <button

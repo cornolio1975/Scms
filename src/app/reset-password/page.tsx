@@ -1,17 +1,95 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(true);
+  const [sessionReady, setSessionReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const router = useRouter();
   const supabase = createClient();
+
+  useEffect(() => {
+    let active = true;
+
+    const initRecoverySession = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get('code');
+        const tokenHash = params.get('token_hash');
+        const type = params.get('type');
+        const urlError = params.get('error_description') || params.get('error');
+
+        if (urlError) {
+          if (active) {
+            setError(urlError);
+            setVerifying(false);
+          }
+          return;
+        }
+
+        if (code) {
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeError) {
+            if (active) {
+              setError(exchangeError.message || 'Recovery link is invalid or has expired.');
+              setVerifying(false);
+            }
+            return;
+          }
+        } else if (tokenHash && type === 'recovery') {
+          const { error: verifyError } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: 'recovery',
+          });
+          if (verifyError) {
+            if (active) {
+              setError(verifyError.message || 'Recovery link is invalid or has expired.');
+              setVerifying(false);
+            }
+            return;
+          }
+        }
+
+        const { data: { session } } = await supabase.auth.getSession();
+        if (active) {
+          if (session) {
+            setSessionReady(true);
+          } else {
+            setError('No active password recovery session found. Please request a new reset link.');
+          }
+          setVerifying(false);
+        }
+      } catch (err: any) {
+        if (active) {
+          setError(err?.message || 'Unable to verify password recovery link.');
+          setVerifying(false);
+        }
+      }
+    };
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session && active) {
+        setSessionReady(true);
+        setError(null);
+        setVerifying(false);
+      }
+    });
+
+    initRecoverySession();
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [supabase]);
 
   const validatePassword = (pass: string) => {
     const minLength = pass.length >= 8;
@@ -64,9 +142,22 @@ export default function ResetPasswordPage() {
           </p>
         </div>
         
+        {verifying && (
+          <div className="rounded-md bg-blue-50 p-4">
+            <div className="text-sm text-blue-700">Verifying recovery link...</div>
+          </div>
+        )}
+
         {error && (
-          <div className="rounded-md bg-red-50 p-4">
+          <div className="rounded-md bg-red-50 p-4 space-y-2">
             <div className="text-sm text-red-700">{error}</div>
+            {!sessionReady && (
+              <div>
+                <Link href="/forgot-password" className="text-sm font-medium text-indigo-600 hover:text-indigo-500 underline">
+                  Request a new password reset link
+                </Link>
+              </div>
+            )}
           </div>
         )}
 
@@ -116,7 +207,7 @@ export default function ResetPasswordPage() {
           <div>
             <button
               type="submit"
-              disabled={loading || success}
+              disabled={loading || success || verifying || !sessionReady}
               className="group relative flex w-full justify-center rounded-md border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50"
             >
               {loading ? 'Updating...' : 'Update Password'}
