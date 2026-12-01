@@ -6,7 +6,7 @@ export class IntegrationError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 
-export async function syncContext(clubId: string) {
+export async function syncContext(clubId: string, branchId?: string) {
   if (!clubId) throw new IntegrationError('Select a club first.');
   const session = await createClient();
   const { data: { user } } = await session.auth.getUser();
@@ -22,7 +22,12 @@ export async function syncContext(clubId: string) {
   if (!admin && !clubManager && !branches.length) throw new IntegrationError('You do not have permission to transfer athletes for this club.', 403);
   const { data: club, error: clubError } = await db.from('clubs').select('id,name,display_name').eq('id', clubId).maybeSingle();
   if (clubError || !club) throw new IntegrationError('Club not found or inaccessible.', 404);
-  return { db, user, club, branches: admin || clubManager ? null : branches };
+  const requestedBranch = branchId && branchId !== '__ALL__' ? branchId : null;
+  if (requestedBranch && !admin && !clubManager && !branches.includes(requestedBranch)) {
+    throw new IntegrationError('You do not have permission to access this branch.', 403);
+  }
+  const scopedBranches = requestedBranch ? [requestedBranch] : (admin || clubManager ? null : branches);
+  return { db, user, club, branches: scopedBranches };
 }
 
 export async function sourceMembers(context: Awaited<ReturnType<typeof syncContext>>) {

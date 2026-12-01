@@ -67,7 +67,9 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
             setLoading(false);
             return;
           }
-          const response = await fetch(`/api/integration/karatetech/participants?clubId=${encodeURIComponent(clubId)}`, { cache: 'no-store' });
+          const queryParams = new URLSearchParams({ clubId });
+          if (branchId && branchId !== '__ALL__') queryParams.set('branchId', branchId);
+          const response = await fetch(`/api/integration/karatetech/participants?${queryParams.toString()}`, { cache: 'no-store' });
           const result = await readRegistrationJson(response, 'SCMS');
           if (!response.ok || result.success !== true) throw new Error(result.message || result.error || 'Unable to load club athletes.');
           setClubAthletes((result.members || []).map((member: any) => ({ ...member, fullName: member.full_name })));
@@ -344,7 +346,7 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
 
             <div className="space-y-3">
               <span className="text-xs font-bold text-slate-700 block">
-                Select Club Athletes ({selectedAthleteIds.length}/100 Selected):
+                Select Athletes ({selectedAthleteIds.length} of {clubAthletes.length} Selected{clubAthletes.length > 100 ? ', max 100 per batch' : ''}):
               </span>
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                 {!clubAthletes.length && <p className="text-sm text-slate-500">No athletes available. Check your club selection and athlete profiles.</p>}

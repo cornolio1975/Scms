@@ -8,7 +8,7 @@ type Athlete = { sportData?: any; sport_data?: any; discipline?: string; isKumit
 type Outcome = { id: string; name: string; success: boolean; message: string };
 
 export default function KarateTechSyncPanel() {
-  const { activeClub } = useAuth();
+  const { activeClub, activeBranch } = useAuth();
   const [members, setMembers] = useState<Athlete[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -22,13 +22,15 @@ export default function KarateTechSyncPanel() {
     setMembers([]); setSelected([]); setOutcomes([]); setError('');
     if (!activeClub?.id) return;
     setLoading(true);
-    fetch(`/api/integration/karatetech/participants?clubId=${encodeURIComponent(activeClub.id)}`, { signal: controller.signal })
+    const queryParams = new URLSearchParams({ clubId: activeClub.id });
+    if (activeBranch?.id) queryParams.set('branchId', activeBranch.id);
+    fetch(`/api/integration/karatetech/participants?${queryParams.toString()}`, { signal: controller.signal })
       .then(async res => { const data = await res.json(); if (!res.ok) throw new Error(data.message || 'Unable to load athletes.'); return data; })
       .then(data => setMembers(data.members || []))
       .catch(err => { if (!controller.signal.aborted) setError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [activeClub?.id]);
+  }, [activeClub?.id, activeBranch?.id]);
   async function test() {
     setTesting(true);
     try {
