@@ -73,14 +73,14 @@ describe('reviewClubRegistration mailer', () => {
         host: 'smtp.hostinger.com',
         port: 465,
         secure: true,
-        auth: { user: 'noreply_scms@spaportdatasolution.org', pass: 'test-secret-password' },
+        auth: { user: 'noreply_scms@spsportdatasolution.org', pass: 'test-secret-password' },
       }),
     );
     expect(sendMailMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        from: { name: 'SCMS', address: 'noreply_scms@spaportdatasolution.org' },
+        from: { name: 'SCMS', address: 'noreply_scms@spsportdatasolution.org' },
         to: 'applicant@example.com',
-        subject: 'Your SCMS club registration has been approved',
+        subject: 'You’re invited to sign in as your SCMS club administrator',
       }),
     );
     const text = sendMailMock.mock.calls[0][0].text as string;
