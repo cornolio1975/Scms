@@ -583,6 +583,25 @@ export default function MembersDirectory({
           });
         }
       });
+    } else {
+      const targetNameLower = (targetMember.fullName || '').trim().toLowerCase();
+      const targetPhoneDigits = (targetMember.phone || '').replace(/\D/g, '');
+      members.forEach(m2 => {
+        if (m2.id === targetMember.id) return;
+        const gName = (m2.guardianName || (m2 as any).guardian_name || '').trim().toLowerCase();
+        const gPhone = (m2.guardianPhone || (m2 as any).guardian_phone || '').replace(/\D/g, '');
+        const matchesName = targetNameLower && gName && gName === targetNameLower;
+        const matchesPhone = targetPhoneDigits && gPhone && gPhone === targetPhoneDigits;
+        if (matchesName || matchesPhone) {
+          linkedList.push({
+            id: `link-${m2.id}`,
+            athleteId: m2.id,
+            athleteName: m2.fullName,
+            relationship: (m2 as any).guardianRelation || m2.emergencyContactRelation || 'Child',
+            isEmergencyContact: true,
+          });
+        }
+      });
     }
 
     const hasParentRole = (targetMember.roles || []).includes('PARENT') || !!existingParent || linkedList.length > 0;
@@ -648,6 +667,68 @@ export default function MembersDirectory({
     setAthleteToLink('');
     setAthleteRelationToLink('Child');
     setIsEditGuardianModalOpen(true);
+  };
+
+  // Auto-populate parent/guardian details onto linked athletes' profiles
+  const syncParentDetailsToLinkedAthletes = async (
+    athleteIds: string[],
+    parentName: string,
+    parentPhone: string
+  ) => {
+    const cleanIds = Array.from(new Set(athleteIds.filter(Boolean)));
+    if (cleanIds.length === 0 || !parentName.trim()) return;
+
+    const cleanName = parentName.trim();
+    const cleanPhone = parentPhone.trim();
+
+    setMembers(prev =>
+      prev.map(m =>
+        cleanIds.includes(m.id)
+          ? {
+              ...m,
+              guardianName: cleanName,
+              guardianPhone: cleanPhone || m.guardianPhone,
+              emergencyContactName: cleanName,
+              emergencyContactPhone: cleanPhone || m.emergencyContactPhone,
+            }
+          : m
+      )
+    );
+
+    if (currentClubId?.startsWith('Scms-')) {
+      const { store } = await import('@/lib/store');
+      cleanIds.forEach(athleteId => {
+        store.updateMember(
+          athleteId,
+          {
+            guardianName: cleanName,
+            guardianPhone: cleanPhone || undefined,
+            emergencyContactName: cleanName,
+            emergencyContactPhone: cleanPhone || undefined,
+          },
+          currentUser?.fullName || 'SuperAdmin'
+        );
+      });
+    } else if (currentClubId) {
+      await Promise.all(
+        cleanIds.map(async athleteId => {
+          const ath = members.find(m => m.id === athleteId);
+          if (!ath || ath.sourceTable === 'profiles') return;
+          await fetch('/api/admin/members', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              memberId: athleteId,
+              clubId: currentClubId,
+              guardianName: cleanName,
+              guardianPhone: cleanPhone || null,
+              emergencyContactName: cleanName,
+              emergencyContactPhone: cleanPhone || null,
+            }),
+          }).catch(err => console.warn('Failed to sync parent details to athlete:', athleteId, err));
+        })
+      );
+    }
   };
 
   const handleSaveGuardian = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -722,6 +803,12 @@ export default function MembersDirectory({
         }
       }
     });
+
+    await syncParentDetailsToLinkedAthletes(
+      editingGuardianRels.map(r => r.athleteId).filter(Boolean),
+      fullName,
+      contactNumber
+    );
 
     setIsEditGuardianModalOpen(false);
     fetchParentsAndGuardians();
@@ -1178,6 +1265,14 @@ export default function MembersDirectory({
       }
     }
 
+    if (editParentConnectedAthletes.length > 0) {
+      await syncParentDetailsToLinkedAthletes(
+        editParentConnectedAthletes.map(a => a.athleteId),
+        fullName,
+        phone
+      );
+    }
+
     await fetchMembers();
   };
 
@@ -1278,11 +1373,13 @@ export default function MembersDirectory({
           isPrimaryContact,
           isEmergencyContact,
         });
+        await syncParentDetailsToLinkedAthletes([athleteId], fullName, contactNumber);
       }
 
       setIsAddGuardianModalOpen(false);
       setGuardianFeedback(null);
       await fetchParentsAndGuardians();
+      await fetchMembers();
     } catch (err) {
       console.error('Error adding guardian:', err);
       setGuardianFeedback('Failed to save parent contact.');
