@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { athleteDocument } from './athlete-identity';
 import { athleteDiscipline, disciplineFlags, nonActiveMessage, type AthleteDiscipline } from './athlete-discipline';
 
 async function getSupabaseServerClient() {
@@ -23,6 +24,7 @@ export interface KarateTechParticipantPayload {
   gender: 'Male' | 'Female';
   dob: string; // YYYY-MM-DD
   passport_ic: string;
+  temporary_id_requested?: true;
   weight: number;
   height?: number | null;
   email?: string | null;
@@ -120,13 +122,8 @@ export function toKarateTechPayload(input: any): KarateTechParticipantPayload {
     }
   }
 
-  const passportIc = String(
-    input.passport_ic ||
-    input.icPassport ||
-    input.passportIc ||
-    input.ic_passport ||
-    ''
-  ).trim();
+  const passportIc = [input.passport_ic, input.icPassport, input.passportIc, input.ic_passport]
+    .map(athleteDocument).find(Boolean) || '';
 
   const rawWeight = input.weight ?? input.weightKg ?? input.sportData?.weightKg;
   const weight = rawWeight != null && rawWeight !== '' ? Number(rawWeight) : NaN;
@@ -169,6 +166,7 @@ export function toKarateTechPayload(input: any): KarateTechParticipantPayload {
     gender,
     dob,
     passport_ic: passportIc,
+    ...(!passportIc && { temporary_id_requested: true as const }),
     weight: isNaN(weight) ? (null as any) : weight,
     height: height != null && Number.isFinite(height) ? height : null,
     email,
@@ -431,7 +429,9 @@ export class KarateTechSyncService {
     if (payload.weight == null || !Number.isFinite(payload.weight) || payload.weight <= 0) {
       missing.push('weight (> 0 kg)');
     }
-    if (!payload.passport_ic || ['N/A', 'NA'].includes(payload.passport_ic.trim().toUpperCase())) missing.push('passport_ic (real IC/passport)');
+    if (!athleteDocument(payload.passport_ic) && payload.temporary_id_requested !== true) {
+      missing.push('IC/passport or temporary ID request');
+    }
     if (payload.height != null && (!Number.isFinite(payload.height) || payload.height <= 0)) {
       missing.push('height (> 0 cm)');
     }

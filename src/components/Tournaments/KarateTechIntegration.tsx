@@ -1,6 +1,7 @@
 'use client';
 import { athleteDiscipline, disciplineFlags, nonActiveMessage, type AthleteDiscipline } from '@/lib/integrations/athlete-discipline';
 
+import { athleteDocument } from '@/lib/integrations/athlete-identity';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -112,6 +113,9 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
       const endpoint = local ? '/api/integration/karatetech/participants/import' : '/api/integration/karatetech/participants/batch';
       const inactive = clubAthletes.filter(athlete => selectedAthleteIds.includes(athlete.id) && athleteDiscipline(athlete) === 'Non-Active');
       if (inactive.length) throw new Error(nonActiveMessage(inactive.map(athlete => athlete.fullName)));
+      const temporaryCount = clubAthletes.filter(athlete =>
+        selectedAthleteIds.includes(athlete.id) && !athleteDocument(athlete.passport_ic || athlete.icPassport)
+      ).length;
       const detailsByMemberId = Object.fromEntries(
         selectedAthleteIds.map(id => {
           const ath = clubAthletes.find(a => a.id === id);
@@ -166,7 +170,8 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
       }
       setDrafts(prev => [{ id: crypto.randomUUID(), tournamentName: 'KarateTech athlete profiles', status: 'TRANSFERRED' }, ...prev]);
       setSelectedAthleteIds([]);
-      setSubmissionStatus(`Success: ${data.total} athlete profile(s) received by KarateTech. Open KarateTech Participants to review category matches.`);
+      setSubmissionStatus(`Success: ${data.total} athlete profile(s) received by KarateTech. Open KarateTech Participants to review category matches.` +
+        (temporaryCount ? ` ${temporaryCount} selected athlete(s) had no IC/passport in SCMS. Club admin: update their member profiles with the real IC/passport and resend.` : ''));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Transfer failed. Your selection is unchanged.';
       setSubmissionStatus(message);
@@ -431,6 +436,9 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
                           <option value="Both">Both (Kata &amp; Kumite)</option>
                         </select>
                       </div>
+                      {!athleteDocument(ath.passport_ic || ath.icPassport) && (
+                        <p className="text-amber-800">Temporary ID on transfer. Club admin: add the real IC/passport in Members and resend.</p>
+                      )}
                     </div>
                   );
                 })}
