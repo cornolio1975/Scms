@@ -20,7 +20,7 @@ interface AuthContextType {
   authorizedBranches: ClubBranch[];
   isLoading: boolean;
   login: (email: string, password?: string) => Promise<boolean>;
-  logout: () => void;
+  logout: () => Promise<void>;
   switchRole: (role: SystemRole, clubId?: string, branchId?: string) => void;
   switchClub: (clubId: string) => void;
   switchBranch: (branchId: string) => void;
@@ -360,11 +360,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return false;
   };
 
-  const logout = () => {
-    setCurrentUser(null);
-    setActiveRole('MEMBER');
-    setActiveClubId(undefined);
-    setActiveBranchId(undefined);
+  const logout = async () => {
+    try {
+      const { createClient } = await import('@/utils/supabase/client');
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.error('Sign out error:', err);
+    } finally {
+      setCurrentUser(null);
+      setActiveRole('MEMBER');
+      setActiveClubId(undefined);
+      setActiveBranchId(undefined);
+      if (typeof window !== 'undefined') {
+        window.location.assign('/login');
+      }
+    }
   };
 
   const switchRole = (role: SystemRole, clubId?: string, branchId?: string) => {
