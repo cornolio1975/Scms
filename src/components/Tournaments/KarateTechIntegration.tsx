@@ -1,5 +1,5 @@
 'use client';
-import { athleteDiscipline, nonActiveMessage } from '@/lib/integrations/athlete-discipline';
+import { athleteDiscipline, disciplineFlags, nonActiveMessage } from '@/lib/integrations/athlete-discipline';
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
@@ -37,6 +37,7 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
   const [athleteLoadError, setAthleteLoadError] = useState('');
 
   const [clubAthletes, setClubAthletes] = useState<any[]>([]);
+  const [athleteDisciplines, setAthleteDisciplines] = useState<Record<string, string>>({});
   const [drafts, setDrafts] = useState<{ id: string; tournamentName: string; status: string }[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -72,7 +73,12 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
           const response = await fetch(`/api/integration/karatetech/participants?${queryParams.toString()}`, { cache: 'no-store' });
           const result = await readRegistrationJson(response, 'SCMS');
           if (!response.ok || result.success !== true) throw new Error(result.message || result.error || 'Unable to load club athletes.');
-          setClubAthletes((result.members || []).map((member: any) => ({ ...member, fullName: member.full_name })));
+          const loaded = (result.members || []).map((member: any) => ({ ...member, fullName: member.full_name }));
+          setClubAthletes(loaded);
+          setAthleteDisciplines(Object.fromEntries(loaded.map((m: any) => {
+            const d = athleteDiscipline(m);
+            return [m.id, d === 'Non-Active' ? 'Both (Kata & Kumite)' : d];
+          })));
         } catch (error) {
           setClubAthletes([]);
           setAthleteLoadError(error instanceof Error ? error.message : 'Unable to load athletes.');
@@ -93,7 +99,8 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
 
   const handleToggleAthlete = (athleteId: string) => {
     const athlete = clubAthletes.find(a => a.id === athleteId);
-    if (!selectedAthleteIds.includes(athleteId) && athlete && athleteDiscipline(athlete) === 'Non-Active') {
+    const chosenDiscipline = athleteDisciplines[athleteId] || (athlete ? athleteDiscipline(athlete) : 'Both (Kata & Kumite)');
+    if (!selectedAthleteIds.includes(athleteId) && athlete && chosenDiscipline === 'Non-Active') {
       window.alert(nonActiveMessage([athlete.fullName || athlete.full_name || 'Unnamed athlete']));
       return;
     }
@@ -107,7 +114,14 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
     try {
       const local = clubId.startsWith('Scms-');
       const endpoint = local ? '/api/integration/karatetech/participants/import' : '/api/integration/karatetech/participants/batch';
-      let requestBody: any = { clubId, memberIds: selectedAthleteIds };
+      const detailsByMemberId = Object.fromEntries(
+        selectedAthleteIds.map(id => {
+          const ath = clubAthletes.find(a => a.id === id);
+          const disc = (athleteDisciplines[id] || (ath ? athleteDiscipline(ath) : 'Both (Kata & Kumite)')) as any;
+          return [id, { discipline: disc, ...disciplineFlags(disc) }];
+        })
+      );
+      let requestBody: any = { clubId, memberIds: selectedAthleteIds, detailsByMemberId };
       if (local) {
         const { store } = await import('@/lib/store');
         const club = store.getClubById(clubId);
@@ -117,11 +131,12 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
           participants: selectedAthleteIds.map(id => {
             const athlete = store.getMemberById(id);
             if (!athlete || athlete.clubId !== clubId) throw new Error('A saved athlete is no longer in this club. Reopen the athlete list.');
-            if (athleteDiscipline(athlete) === 'Non-Active') throw new Error(nonActiveMessage([athlete.fullName]));
+            const disc = (athleteDisciplines[id] || athleteDiscipline(athlete)) as any;
+            if (disc === 'Non-Active') throw new Error(nonActiveMessage([athlete.fullName]));
             return {
               id: athlete.id, clubId, fullName: athlete.fullName, gender: athlete.gender, dob: athlete.dob,
               icPassport: athlete.icPassport, email: athlete.email, phone: athlete.phone,
-              sportData: athlete.sportData,
+              sportData: { ...(athlete.sportData || {}), preferredDiscipline: disc },
               branchId: athlete.branchId, nationality: athlete.nationality,
               emergencyContactName: athlete.emergencyContactName,
               emergencyContactPhone: athlete.emergencyContactPhone,
@@ -345,20 +360,63 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
             )}
 
             <div className="space-y-3">
-              <span className="text-xs font-bold text-slate-700 block">
-                Select Athletes ({selectedAthleteIds.length} of {clubAthletes.length} Selected{clubAthletes.length > 100 ? ', max 100 per batch' : ''}):
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">
+                  Select Athletes ({selectedAthleteIds.length} of {clubAthletes.length} Selected{clubAthletes.length > 100 ? ', max 100 per batch' : ''}):
+                </span>
+                {clubAthletes.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="Set discipline for all athletes"
+                      defaultValue=""
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (!val) return;
+                        setAthleteDisciplines(Object.fromEntries(clubAthletes.map(a => [a.id, val])));
+                      }}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+                    >
+                      <option value="">Set All Discipline…</option>
+                      <option value="Kumite">All: Kumite</option>
+                      <option value="Kata">All: Kata</option>
+                      <option value="Both (Kata & Kumite)">All: Both (Kata &amp; Kumite)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedAthleteIds.length > 0) setSelectedAthleteIds([]);
+                        else setSelectedAthleteIds(clubAthletes.slice(0, 100).map(a => a.id));
+                      }}
+                      className="text-[11px] font-bold text-[#0284C7] hover:underline"
+                    >
+                      {selectedAthleteIds.length > 0 ? 'Clear' : 'Select All'}
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                 {!clubAthletes.length && <p className="text-sm text-slate-500">No athletes available. Check your club selection and athlete profiles.</p>}
                 {clubAthletes.map(ath => {
                   const isSelected = selectedAthleteIds.includes(ath.id);
+                  const discValue = athleteDisciplines[ath.id] || athleteDiscipline(ath);
                   return (
                     <div key={ath.id} className={`p-3 rounded-2xl border text-xs space-y-2 ${isSelected ? 'bg-sky-50/60 border-[#0284C7]' : 'bg-slate-50 border-slate-200'}`}>
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="flex items-center space-x-2.5 cursor-pointer">
                           <input type="checkbox" disabled={isSubmitting || (!isSelected && selectedAthleteIds.length >= 100)} checked={isSelected} onChange={() => handleToggleAthlete(ath.id)} className="w-4 h-4 text-[#0284C7] rounded cursor-pointer" />
                           <span className="font-bold text-slate-900">{ath.fullName}</span>
                         </label>
+                        <select
+                          aria-label={`Discipline for ${ath.fullName}`}
+                          disabled={isSubmitting}
+                          value={discValue === 'Non-Active' ? 'Both (Kata & Kumite)' : discValue}
+                          onChange={e => setAthleteDisciplines(prev => ({ ...prev, [ath.id]: e.target.value }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800"
+                        >
+                          <option value="Kumite">Kumite</option>
+                          <option value="Kata">Kata</option>
+                          <option value="Both (Kata & Kumite)">Both (Kata &amp; Kumite)</option>
+                        </select>
                       </div>
                     </div>
                   );

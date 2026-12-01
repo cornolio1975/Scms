@@ -65,10 +65,14 @@ export async function sourceMembers(context: Awaited<ReturnType<typeof syncConte
 }
 
 export function sourcePayload(profile: any, context: Awaited<ReturnType<typeof syncContext>>, details: Record<string, unknown> = {}) {
-  // Only identity/measurement details may be supplied; source IDs and club ownership stay server-controlled.
-  const allowed = ['gender','dob','passport_ic','weight','height','nationality_code'];
+  // Only identity/measurement/discipline details may be supplied; source IDs and club ownership stay server-controlled.
+  const allowed = ['gender','dob','passport_ic','weight','height','nationality_code','discipline','isKumite','isKata'];
   const supplied = Object.fromEntries(allowed.filter(k => details[k] != null && details[k] !== '').map(k => [k, details[k]]));
-  const payload = toKarateTechPayload({ ...profile, ...supplied, scms_participant_id: profile.id, full_name: profile.full_name,
+  const mergedSportData = supplied.discipline
+    ? { ...(profile.sportData || profile.sport_data || {}), preferredDiscipline: supplied.discipline }
+    : (profile.sportData || profile.sport_data);
+  const payload = toKarateTechPayload({ ...profile, ...supplied, sportData: mergedSportData, sport_data: mergedSportData,
+    scms_participant_id: profile.id, full_name: profile.full_name,
     club_id: context.club.id, scms_club_id: context.club.id, club_name: context.club.display_name || context.club.short_name || context.club.name });
   try { KarateTechSyncService.validatePayload(payload); } catch (error) {
     throw new IntegrationError(error instanceof Error ? error.message : 'Invalid athlete details.', 422);
