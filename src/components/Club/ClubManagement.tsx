@@ -10,7 +10,12 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/utils/supabase/client';
 import { createBranchAndAssignManager } from '@/app/actions/branches';
 import { updateClubProfileAction, updateBranchProfileAction } from '@/app/actions/club-profile';
-import { assignClubAdminAction, assignBranchManagerAction } from '@/app/actions/multi-club';
+import {
+  assignClubAdminAction,
+  assignBranchManagerAction,
+  getClubRosterForManagementAction,
+  assignClubOfficialRoleAction
+} from '@/app/actions/multi-club';
 import { validateDisplayName } from '@/lib/validation/club';
 import {
   Building2,
@@ -57,7 +62,26 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
   
   // All clubs for SUPERADMIN selector
   const [allClubs, setAllClubs] = useState<any[]>([]);
-  const [selectedClubId, setSelectedClubId] = useState<string>(clubId || activeClub?.id || 'Scms-CLUB-000001');
+  const [selectedClubId, setSelectedClubId] = useState<string>(clubId || activeClub?.id || '');
+  const [reloadRevision, setReloadRevision] = useState(0);
+  const [filterByHeaderDojo, setFilterByHeaderDojo] = useState(true);
+
+  const selectedDojoId = (branchId && branchId !== '__ALL__')
+    ? branchId
+    : (activeBranch?.id || null);
+
+  useEffect(() => {
+    const nextClubId = clubId || activeClub?.id;
+    if (nextClubId && nextClubId !== selectedClubId) {
+      setSelectedClubId(nextClubId);
+    }
+  }, [clubId, activeClub?.id]);
+
+  useEffect(() => {
+    if (selectedDojoId) {
+      setFilterByHeaderDojo(true);
+    }
+  }, [selectedDojoId]);
 
   // Modals
   const [isAddBranchOpen, setIsAddBranchOpen] = useState(false);
@@ -162,7 +186,36 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
         return;
       }
 
-      // 1. Fetch Club
+      // For real UUID clubs, use authoritative server action so members, branch managers, and officials all load
+      if (!targetClubId.startsWith('Scms-')) {
+        try {
+          const rosterRes = await getClubRosterForManagementAction(targetClubId);
+          if (rosterRes.success && rosterRes.club) {
+            const currentClub = rosterRes.club;
+            setClub(currentClub);
+            setClubNameInput(currentClub.name || '');
+            let initialDisplayName = currentClub.display_name || currentClub.displayName;
+            if (!initialDisplayName || initialDisplayName.trim() === '' || initialDisplayName.length > 30) {
+              if (currentClub.name?.toLowerCase().includes('senshi')) {
+                initialDisplayName = 'Senshi Goju-Ryu';
+              } else if (currentClub.name && currentClub.name.length <= 30) {
+                initialDisplayName = currentClub.name.trim();
+              } else {
+                initialDisplayName = (currentClub.name || 'Club').trim().substring(0, 30);
+              }
+            }
+            setDisplayNameInput(initialDisplayName);
+            setBranches(rosterRes.branches || []);
+            setClubMembers(rosterRes.roster || []);
+            setLoading(false);
+            return;
+          }
+        } catch (err) {
+          console.warn('getClubRosterForManagementAction fallback to client:', err);
+        }
+      }
+
+      // 1. Fetch Club (fallback / mock store)
       let currentClub: any = null;
       if (targetClubId.startsWith('Scms-')) {
         const { store } = await import('@/lib/store');
@@ -315,7 +368,7 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
     }
 
     loadClubData();
-  }, [selectedClubId, clubId, activeClub?.id, supabase]);
+  }, [selectedClubId, clubId, activeClub?.id, reloadRevision, supabase]);
 
   const handleAssignClubAdmin = async (member: any) => {
     const targetClubId = selectedClubId || clubId || activeClub?.id;
@@ -333,47 +386,26 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
 
       const res = await assignClubAdminAction({
         clubId: targetClubId,
-        targetUserId: member.id,
+        targetUserId: member.profileId || member.id,
         adminName,
         adminEmail
       });
 
-      if (res.error) {
+      if (!res.success || res.error) {
         setFeedback({
           type: 'error',
-          message: 'Error assigning admin: ' + res.error
+          message: 'Error assigning admin: ' + (res.error || 'Unknown error')
         });
       } else {
-        setClub((prev: any) => ({
-          ...prev,
-          primaryAdminId: member.id,
-          primary_admin_id: member.id,
-          primaryAdminName: adminName,
-          primary_admin_name: adminName,
-          primaryAdminEmail: adminEmail,
-          primary_admin_email: adminEmail,
-          primaryAdminPhone: adminPhone,
-          primary_admin_phone: adminPhone
-        }));
-
         setFeedback({
           type: 'success',
           message: `Successfully promoted ${adminName} to Primary Club Administrator!`
         });
         setAssignClubAdminModal(false);
         setAdminSearchTerm('');
-
-        if (!targetClubId.startsWith('Scms-')) {
-          const { data: dbClub } = await supabase.from('clubs').select('*').eq('id', targetClubId).maybeSingle();
-          if (dbClub) {
-            setClub((prev: any) => ({
-              ...prev,
-              ...dbClub,
-              primary_admin_name: adminName,
-              primary_admin_email: adminEmail,
-              primary_admin_phone: adminPhone
-            }));
-          }
+        setReloadRevision(r => r + 1);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('scms:cloud-synced'));
         }
       }
     } catch (err: any) {
@@ -402,35 +434,26 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
       const res = await assignBranchManagerAction({
         clubId: targetClubId,
         branchId: assignManagerModal.branchId,
-        targetUserId: member.id,
+        targetUserId: member.profileId || member.id,
         managerName: mgrName,
         managerEmail: member.email
       });
 
-      if (res.error) {
+      if (!res.success || res.error) {
         setFeedback({
           type: 'error',
-          message: 'Error assigning manager: ' + res.error
+          message: 'Error assigning manager: ' + (res.error || 'Unknown error')
         });
       } else {
-        setBranches((prev: any[]) =>
-          prev.map(b =>
-            b.id === assignManagerModal.branchId
-              ? { ...b, managerId: member.id, manager_id: member.id, managerName: mgrName, manager_name: mgrName }
-              : b
-          )
-        );
-
         setFeedback({
           type: 'success',
           message: res.accountCreated ? `Manager created. Sign in with ${member.email} and Password123!, then change the password.` : `Successfully appointed ${mgrName} as Manager of ${assignManagerModal.branchName}!`
         });
         setAssignManagerModal({ isOpen: false, branchId: null, branchName: '' });
         setBranchManagerSearchTerm('');
-
-        if (!targetClubId.startsWith('Scms-')) {
-          const { data: dbBranches } = await supabase.from('club_branches').select('*').eq('club_id', targetClubId);
-          if (dbBranches) setBranches(dbBranches);
+        setReloadRevision(r => r + 1);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('scms:cloud-synced'));
         }
       }
     } catch (err: any) {
@@ -479,29 +502,23 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
           targetBranchId
         );
       } else {
-        if (member.id && member.id.length > 20) {
-          await supabase.from('user_roles').upsert({
-            user_id: member.id,
-            club_id: targetClubId,
-            branch_id: targetBranchId || null,
-            role: role
-          }, { onConflict: 'user_id,club_id,role' });
+        const res = await assignClubOfficialRoleAction({
+          clubId: targetClubId,
+          targetId: member.profileId || member.id,
+          role,
+          branchId: targetBranchId || undefined,
+          memberName,
+          memberEmail: member.email,
+        });
+        if (!res.success || res.error) {
+          throw new Error(res.error || 'Failed to assign official role in database.');
         }
       }
 
-      // Update clubMembers local state
-      setClubMembers(prev => prev.map(m => {
-        if (m.id === member.id) {
-          const currentRoles = m.roles || [];
-          const updatedRoles = currentRoles.includes(role) ? currentRoles : [...currentRoles, role];
-          return {
-            ...m,
-            roles: updatedRoles,
-            branchId: targetBranchId || m.branchId
-          };
-        }
-        return m;
-      }));
+      setReloadRevision(r => r + 1);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('scms:cloud-synced'));
+      }
 
       setFeedback({
         type: 'success',
@@ -688,8 +705,10 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
     } else {
       alert('Branch created successfully!');
       setIsAddBranchOpen(false);
-      const { data: dbBranches } = await supabase.from('club_branches').select('*').eq('club_id', selectedClubId);
-      if (dbBranches) setBranches(dbBranches);
+      setReloadRevision(r => r + 1);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('scms:cloud-synced'));
+      }
     }
   };
 
@@ -1198,7 +1217,7 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
       {/* =================================================================== */}
       {activeTab === 'branches' && (
         <div className="space-y-6">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-black text-slate-900">Branch Profiles & Venues</h2>
               <p className="text-xs text-slate-500">
@@ -1206,19 +1225,33 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
                 All branches inherit the parent club official Display Name (<strong className="text-[#0284C7]">{club?.displayName || club?.display_name || club?.name}</strong>) when synchronizing athletes to KarateTech 3.0.
               </p>
             </div>
-            {canEditClub && (
-              <button
-                onClick={() => setIsAddBranchOpen(true)}
-                className="py-2.5 px-5 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs rounded-xl transition-all shadow-xs flex items-center space-x-1.5"
-              >
-                <Plus size={16} />
-                <span>Establish New Branch</span>
-              </button>
-            )}
+            <div className="flex items-center space-x-2">
+              {selectedDojoId && branches.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setFilterByHeaderDojo(v => !v)}
+                  className="py-2 px-3 bg-sky-50 hover:bg-sky-100 text-[#0284C7] font-bold text-xs rounded-xl border border-sky-200 transition-all"
+                >
+                  {filterByHeaderDojo ? `Showing Selected Dojo (${branches.length} total)` : 'Filter to Header Dojo'}
+                </button>
+              )}
+              {canEditClub && (
+                <button
+                  onClick={() => setIsAddBranchOpen(true)}
+                  className="py-2.5 px-5 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs rounded-xl transition-all shadow-xs flex items-center space-x-1.5"
+                >
+                  <Plus size={16} />
+                  <span>Establish New Branch</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {branches.map(b => {
+            {(selectedDojoId && filterByHeaderDojo && branches.some(b => b.id === selectedDojoId)
+              ? branches.filter(b => b.id === selectedDojoId)
+              : branches
+            ).map(b => {
               // Comprehensive permission check per branch
               const isThisBranchManager = isBranchManager && (
                 b.id === activeBranch?.id ||

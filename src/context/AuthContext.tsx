@@ -338,7 +338,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [authorizedClubs, activeClubId]);
 
   useEffect(() => {
-    if (authorizedBranches.length > 0) {
+    if (authorizedBranches.length === 1) {
+      if (activeBranchId !== authorizedBranches[0].id) {
+        setActiveBranchId(authorizedBranches[0].id);
+      }
+    } else if (authorizedBranches.length > 1) {
       if (activeBranchId === '__ALL__' && !['BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(activeRole)) return;
       if (!activeBranchId || !authorizedBranches.some(b => b.id === activeBranchId)) {
         setActiveBranchId(authorizedBranches[0].id);
@@ -346,7 +350,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } else {
       setActiveBranchId(undefined);
     }
-  }, [authorizedBranches, activeBranchId]);
+  }, [authorizedBranches, activeBranchId, activeRole]);
 
   const login = async (email: string, _password?: string): Promise<boolean> => {
     const user = store.users.find(u => u.email.toLowerCase() === email.toLowerCase());
@@ -395,7 +399,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (canAccessClub(clubId)) {
       setActiveClubId(clubId);
       const branches = allKnownBranches.filter(b => b.clubId === clubId && (!['BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(activeRole) || currentUser?.roles.some(r => r.role === activeRole && r.clubId === clubId && r.branchId === b.id)));
-      if (branches.length > 0) {
+      if (branches.length === 1) {
+        setActiveBranchId(branches[0].id);
+      } else if (branches.length > 1) {
         if (activeBranchId !== '__ALL__') {
           setActiveBranchId(branches[0].id);
         }

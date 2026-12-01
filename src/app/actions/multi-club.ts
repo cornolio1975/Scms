@@ -658,6 +658,182 @@ export async function updateClubInternalNotesAction(clubId: string, internalNote
 }
 
 /**
+ * Load authoritative club, branches (with manager details), and merged officials+members roster
+ */
+export async function getClubRosterForManagementAction(clubId: string) {
+  try {
+    if (!clubId || clubId.startsWith('Scms-')) {
+      return { success: false, error: 'Local mock club' };
+    }
+    const session = await createClient();
+    const { data: { user } } = await session.auth.getUser();
+    if (!user) return { success: false, error: 'Unauthorized: please sign in.' };
+
+    const adminClient = getAdminClient() || session;
+    const { data: callerRoles, error: callerRolesErr } = await adminClient
+      .from('user_roles')
+      .select('role, club_id')
+      .eq('user_id', user.id);
+    if (callerRolesErr) return { success: false, error: 'Unable to verify permissions.' };
+
+    const isPlatformAdmin =
+      (callerRoles || []).some((r: any) => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(r.role)) ||
+      ['svanathan@gmail.com', 'admin@spsportdatasolution.org', 'superadmin@spsportdata.org'].includes(user.email || '');
+    const isClubMemberRole = (callerRoles || []).some((r: any) => r.club_id === clubId);
+    if (!isPlatformAdmin && !isClubMemberRole) {
+      return { success: false, error: 'Forbidden: you do not have access to this club.' };
+    }
+
+    const [clubRes, branchesRes, rolesRes, membersRes] = await Promise.all([
+      adminClient.from('clubs').select('*').eq('id', clubId).maybeSingle(),
+      adminClient.from('club_branches').select('*').eq('club_id', clubId).order('name'),
+      adminClient.from('user_roles').select('user_id, role, branch_id, profiles(id, full_name, email, phone, status)').eq('club_id', clubId),
+      adminClient.from('members').select('id, profile_id, branch_id, full_name, email, phone, status, member_no').eq('club_id', clubId).order('full_name'),
+    ]);
+
+    const clubData: any = clubRes.data ? { ...clubRes.data } : null;
+    const branchesData: any[] = branchesRes.data || [];
+
+    // Fetch profiles for primary_admin_id and branch manager_ids in case they aren't in rolesRes
+    const extraProfileIds = new Set<string>();
+    if (clubData?.primary_admin_id) extraProfileIds.add(clubData.primary_admin_id);
+    branchesData.forEach(b => {
+      if (b.manager_id) extraProfileIds.add(b.manager_id);
+    });
+
+    const profileMap = new Map<string, any>();
+    (rolesRes.data || []).forEach((r: any) => {
+      if (r.profiles?.id) profileMap.set(r.profiles.id, r.profiles);
+    });
+    const missingProfileIds = Array.from(extraProfileIds).filter(id => !profileMap.has(id));
+    if (missingProfileIds.length > 0) {
+      const { data: extraProfiles } = await adminClient
+        .from('profiles')
+        .select('id, full_name, email, phone, status')
+        .in('id', missingProfileIds);
+      (extraProfiles || []).forEach((p: any) => profileMap.set(p.id, p));
+    }
+
+    if (clubData?.primary_admin_id && profileMap.has(clubData.primary_admin_id)) {
+      const pa = profileMap.get(clubData.primary_admin_id);
+      clubData.primary_admin_name = pa.full_name;
+      clubData.primary_admin_email = pa.email;
+      clubData.primary_admin_phone = pa.phone;
+    }
+
+    const enrichedBranches = branchesData.map(b => {
+      const mgr = b.manager_id ? profileMap.get(b.manager_id) : null;
+      return {
+        ...b,
+        manager_name: mgr?.full_name || b.manager_name || null,
+        manager_email: mgr?.email || b.manager_email || null,
+      };
+    });
+
+    // Merge user_roles + club_branches.manager_id + members into unified roster
+    const rosterMap = new Map<string, any>();
+
+    (rolesRes.data || []).forEach((r: any) => {
+      const p = r.profiles;
+      if (!p?.id) return;
+      if (!rosterMap.has(p.id)) {
+        rosterMap.set(p.id, {
+          id: p.id,
+          profileId: p.id,
+          full_name: p.full_name || 'Official',
+          fullName: p.full_name || 'Official',
+          email: p.email || '',
+          phone: p.phone || '',
+          roles: [r.role],
+          branchId: r.branch_id || null,
+        });
+      } else {
+        const entry = rosterMap.get(p.id);
+        if (!entry.roles.includes(r.role)) entry.roles.push(r.role);
+        if (!entry.branchId && r.branch_id) entry.branchId = r.branch_id;
+      }
+    });
+
+    // Ensure branch managers from club_branches are represented with BRANCH_MANAGER + branchId
+    enrichedBranches.forEach(b => {
+      if (!b.manager_id) return;
+      const p = profileMap.get(b.manager_id);
+      if (!rosterMap.has(b.manager_id)) {
+        rosterMap.set(b.manager_id, {
+          id: b.manager_id,
+          profileId: b.manager_id,
+          full_name: p?.full_name || b.manager_name || 'Branch Manager',
+          fullName: p?.full_name || b.manager_name || 'Branch Manager',
+          email: p?.email || b.manager_email || '',
+          phone: p?.phone || '',
+          roles: ['BRANCH_MANAGER'],
+          branchId: b.id,
+        });
+      } else {
+        const entry = rosterMap.get(b.manager_id);
+        if (!entry.roles.includes('BRANCH_MANAGER')) entry.roles.push('BRANCH_MANAGER');
+        if (!entry.branchId) entry.branchId = b.id;
+      }
+    });
+
+    // Ensure primary admin is represented
+    if (clubData?.primary_admin_id) {
+      const pa = profileMap.get(clubData.primary_admin_id);
+      if (!rosterMap.has(clubData.primary_admin_id)) {
+        rosterMap.set(clubData.primary_admin_id, {
+          id: clubData.primary_admin_id,
+          profileId: clubData.primary_admin_id,
+          full_name: pa?.full_name || clubData.primary_admin_name || 'Club Admin',
+          fullName: pa?.full_name || clubData.primary_admin_name || 'Club Admin',
+          email: pa?.email || clubData.primary_admin_email || '',
+          phone: pa?.phone || clubData.primary_admin_phone || '',
+          roles: ['CLUB_ADMIN'],
+          branchId: null,
+        });
+      } else {
+        const entry = rosterMap.get(clubData.primary_admin_id);
+        if (!entry.roles.includes('CLUB_ADMIN')) entry.roles.push('CLUB_ADMIN');
+      }
+    }
+
+    // Merge all club members so they can be appointed as Officials, Admins, or Branch Managers
+    (membersRes.data || []).forEach((m: any) => {
+      const key = m.profile_id || m.id;
+      const existingByEmail = m.email
+        ? Array.from(rosterMap.values()).find(r => r.email && r.email.toLowerCase() === m.email.toLowerCase())
+        : null;
+      const targetEntry = rosterMap.get(key) || existingByEmail;
+      if (targetEntry) {
+        targetEntry.memberId = m.id;
+        if (!targetEntry.branchId && m.branch_id) targetEntry.branchId = m.branch_id;
+        if (!targetEntry.phone && m.phone) targetEntry.phone = m.phone;
+      } else {
+        rosterMap.set(key, {
+          id: m.profile_id || m.id,
+          profileId: m.profile_id || null,
+          memberId: m.id,
+          full_name: m.full_name,
+          fullName: m.full_name,
+          email: m.email || '',
+          phone: m.phone || '',
+          roles: ['MEMBER'],
+          branchId: m.branch_id || null,
+        });
+      }
+    });
+
+    return {
+      success: true,
+      club: clubData,
+      branches: enrichedBranches,
+      roster: Array.from(rosterMap.values()),
+    };
+  } catch (error: any) {
+    return { success: false, error: error.message || 'Unable to load club roster.' };
+  }
+}
+
+/**
  * Assign or Change Primary Club Admin
  */
 export async function assignClubAdminAction(
@@ -681,62 +857,70 @@ export async function assignClubAdminAction(
       return { success: true };
     }
 
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const authz = await authorizeClubAction({ clubId, allowClubAdmin: true });
+    if (!authz.ok) return { success: false, error: authz.error };
 
-    if (!user) return { success: false, error: 'Authentication required' };
+    const adminClient = getAdminClient();
+    if (!adminClient) return { success: false, error: 'Database service unavailable.' };
 
-    const { data: userRoles } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id);
-
-    const isSuperAdmin = userRoles?.some((r: any) => r.role === 'SUPERADMIN' || r.role === 'SYSTEM_ADMIN');
-    if (!isSuperAdmin) {
-      return { success: false, error: 'Unauthorized: Only Superadmins can assign Club Admins.' };
+    // Resolve profile ID from targetUserId, members.profile_id, or email
+    let resolvedUserId = '';
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId)) {
+      const { data: profileMatch } = await adminClient.from('profiles').select('id').eq('id', targetUserId).maybeSingle();
+      if (profileMatch?.id) {
+        resolvedUserId = profileMatch.id;
+      } else {
+        const { data: memberMatch } = await adminClient.from('members').select('profile_id, email').eq('id', targetUserId).maybeSingle();
+        if (memberMatch?.profile_id) resolvedUserId = memberMatch.profile_id;
+      }
     }
-
-    let resolvedUserId = targetUserId;
-    if (adminEmail && (!resolvedUserId || resolvedUserId.startsWith('Scms-') || !resolvedUserId.includes('-'))) {
-      const { data: profile } = await supabase
+    if (!resolvedUserId && adminEmail) {
+      const { data: profileByEmail } = await adminClient
         .from('profiles')
         .select('id')
-        .eq('email', adminEmail)
+        .ilike('email', adminEmail.trim())
         .maybeSingle();
-      if (profile) resolvedUserId = profile.id;
+      if (profileByEmail?.id) resolvedUserId = profileByEmail.id;
     }
 
-    // 1. Grant CLUB_ADMIN role in user_roles
-    if (resolvedUserId && resolvedUserId.length > 20) {
-      const { error: roleError } = await supabase
+    if (!resolvedUserId) {
+      return { success: false, error: 'Selected member does not have a registered user account yet. Please ensure they have an account/email first.' };
+    }
+
+    // 1. Grant CLUB_ADMIN role in user_roles (idempotent)
+    const { data: existingRole } = await adminClient
+      .from('user_roles')
+      .select('id')
+      .eq('user_id', resolvedUserId)
+      .eq('club_id', clubId)
+      .eq('role', 'CLUB_ADMIN')
+      .maybeSingle();
+    if (!existingRole) {
+      const { error: roleError } = await adminClient
         .from('user_roles')
-        .upsert({
+        .insert({
           user_id: resolvedUserId,
           club_id: clubId,
+          branch_id: null,
           role: 'CLUB_ADMIN'
-        }, { onConflict: 'user_id,club_id,role' });
-
-      if (roleError) console.error('Error assigning role:', roleError);
+        });
+      if (roleError) return { success: false, error: roleError.message };
     }
 
     // 2. Set primary_admin_id in clubs
-    const clubUpdates: Record<string, any> = {
-      updated_at: new Date().toISOString()
-    };
-    if (resolvedUserId && resolvedUserId.length > 20) {
-      clubUpdates.primary_admin_id = resolvedUserId;
-    }
-
-    const { error: clubError } = await supabase
+    const { error: clubError } = await adminClient
       .from('clubs')
-      .update(clubUpdates)
+      .update({
+        primary_admin_id: resolvedUserId,
+        updated_at: new Date().toISOString()
+      })
       .eq('id', clubId);
 
     if (clubError) throw clubError;
 
     // 3. Audit Log
-    await supabase.from('audit_logs').insert({
-      user_id: user.id,
+    await adminClient.from('audit_logs').insert({
+      user_id: authz.userId,
       club_id: clubId,
       action: 'CLUB_ADMIN_ASSIGNED',
       entity_type: 'CLUB',
@@ -745,15 +929,107 @@ export async function assignClubAdminAction(
         assignedAdminUserId: resolvedUserId,
         assignedAdminName: adminName || null,
         assignedAdminEmail: adminEmail || null,
-        assignedBy: user.email,
         timestamp: new Date().toISOString()
       }
     });
 
     revalidatePath('/dashboard');
-    return { success: true };
+    return { success: true, resolvedUserId };
   } catch (error: any) {
     return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Appoint an Official or Staff Role (Coach, Co-Admin, Officer, Staff, Branch Manager)
+ */
+export async function assignClubOfficialRoleAction(params: {
+  clubId: string;
+  targetId: string;
+  role: string;
+  branchId?: string;
+  memberName?: string;
+  memberEmail?: string;
+}) {
+  try {
+    const { clubId, targetId, role, branchId, memberName, memberEmail } = params;
+    if (!clubId || !targetId || !role) {
+      return { success: false, error: 'Club ID, target member, and role are required.' };
+    }
+
+    if (role === 'BRANCH_MANAGER' && branchId) {
+      return await assignBranchManagerAction({
+        clubId,
+        branchId,
+        targetUserId: targetId,
+        managerName: memberName,
+        managerEmail: memberEmail,
+      });
+    }
+
+    const authz = await authorizeClubAction({ clubId, allowClubAdmin: true });
+    if (!authz.ok) return { success: false, error: authz.error };
+
+    const adminClient = getAdminClient();
+    if (!adminClient) return { success: false, error: 'Database service unavailable.' };
+
+    let resolvedUserId = '';
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) {
+      const { data: profileMatch } = await adminClient.from('profiles').select('id').eq('id', targetId).maybeSingle();
+      if (profileMatch?.id) {
+        resolvedUserId = profileMatch.id;
+      } else {
+        const { data: memberMatch } = await adminClient.from('members').select('profile_id').eq('id', targetId).maybeSingle();
+        if (memberMatch?.profile_id) resolvedUserId = memberMatch.profile_id;
+      }
+    }
+    if (!resolvedUserId && memberEmail) {
+      const { data: profileByEmail } = await adminClient
+        .from('profiles')
+        .select('id')
+        .ilike('email', memberEmail.trim())
+        .maybeSingle();
+      if (profileByEmail?.id) resolvedUserId = profileByEmail.id;
+    }
+
+    if (!resolvedUserId) {
+      return { success: false, error: 'This member does not have a login/profile account yet. Invite or register their account first.' };
+    }
+
+    const { data: existing } = await adminClient
+      .from('user_roles')
+      .select('id')
+      .eq('user_id', resolvedUserId)
+      .eq('club_id', clubId)
+      .eq('role', role)
+      .maybeSingle();
+
+    if (existing?.id) {
+      const { error: updErr } = await adminClient
+        .from('user_roles')
+        .update({ branch_id: branchId || null })
+        .eq('id', existing.id);
+      if (updErr) return { success: false, error: updErr.message };
+    } else {
+      const { error: insErr } = await adminClient
+        .from('user_roles')
+        .insert({
+          user_id: resolvedUserId,
+          club_id: clubId,
+          branch_id: branchId || null,
+          role,
+        });
+      if (insErr) return { success: false, error: insErr.message };
+    }
+
+    if (role === 'CLUB_ADMIN') {
+      await adminClient.from('clubs').update({ primary_admin_id: resolvedUserId, updated_at: new Date().toISOString() }).eq('id', clubId);
+    }
+
+    revalidatePath('/dashboard');
+    return { success: true, resolvedUserId };
+  } catch (error: any) {
+    return { success: false, error: error.message || 'Failed to assign official role' };
   }
 }
 
