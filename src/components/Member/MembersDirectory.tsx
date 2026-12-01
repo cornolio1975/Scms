@@ -39,6 +39,22 @@ import { ParentContact, GuardianRelationshipType } from '@/types';
 
 export type MemberTab = 'all' | 'athletes' | 'guardians' | 'data-management';
 
+function getMemberRolePriority(member: { roles?: readonly string[]; isAthlete?: boolean }): number {
+  const roles = member.roles ?? [];
+  if (roles.includes('CLUB_ADMIN')) return 0;
+  if (roles.includes('BRANCH_MANAGER')) return 1;
+  // Athlete records can also carry the general MEMBER role.
+  if (member.isAthlete || roles.includes('ATHLETE')) return 3;
+  if (roles.length === 0 || roles.includes('MEMBER')) return 2;
+  return 4;
+}
+
+function compareFullNames(a: { fullName?: string }, b: { fullName?: string }): number {
+  return (a.fullName || '').trim().localeCompare((b.fullName || '').trim(), 'en', {
+    sensitivity: 'base',
+  });
+}
+
 interface MembersDirectoryProps {
   clubId?: string;
   branchId?: string;
@@ -844,13 +860,13 @@ export default function MembersDirectory({
 
   // Athletes dataset
   const athleteMembers = useMemo(() => {
-    return members.filter(m => m.isAthlete || (m.roles && m.roles.includes('ATHLETE')));
+    return members.filter(m => m.isAthlete || m.roles?.includes('ATHLETE')).sort(compareFullNames);
   }, [members]);
 
   // Filtered members for Tab 1
   const filteredMembers = useMemo(() => {
+    const q = searchQuery.toLowerCase();
     return members.filter(m => {
-      const q = searchQuery.toLowerCase();
       const matchesSearch =
         (m.fullName || '').toLowerCase().includes(q) ||
         (m.email || '').toLowerCase().includes(q) ||
@@ -860,6 +876,10 @@ export default function MembersDirectory({
       const matchesStatus = statusFilter === 'All' || m.status === statusFilter;
       const matchesRole = roleFilter === 'All' || (m.roles && m.roles.includes(roleFilter));
       return matchesSearch && matchesStatus && matchesRole;
+    }).sort((a, b) => {
+      const aPriority = getMemberRolePriority(a);
+      const bPriority = getMemberRolePriority(b);
+      return aPriority === 3 && bPriority === 3 ? compareFullNames(a, b) : aPriority - bPriority;
     });
   }, [members, searchQuery, statusFilter, roleFilter]);
 
@@ -2280,13 +2300,13 @@ export default function MembersDirectory({
                 className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#0284C7]"
               >
                 <option value="All">All Roles</option>
+                <option value="CLUB_ADMIN">Club Admin</option>
+                <option value="BRANCH_MANAGER">Branch Manager</option>
                 <option value="MEMBER">Member</option>
                 <option value="ATHLETE">Athlete</option>
                 <option value="PARENT">Parent / Guardian</option>
                 <option value="COACH">Coach</option>
                 <option value="VOLUNTEER">Volunteer</option>
-                <option value="BRANCH_MANAGER">Branch Manager</option>
-                <option value="CLUB_ADMIN">Club Admin</option>
               </select>
 
               <select
