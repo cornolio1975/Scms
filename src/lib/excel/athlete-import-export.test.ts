@@ -166,6 +166,28 @@ describe('SCMS athlete CSV import', () => {
     );
   });
 
+  it('allows temporary IDs in CSV and Excel only for branch records with both document fields blank', () => {
+    const csv = Buffer.from(
+      'full_name,date_of_birth,gender,status\nTemporary Member,2011-02-03,Female,Active\n'
+    );
+    const preview = validateAthleteWorkbook(csv, branchContext, 'csv');
+    expect(preview.newCount).toBe(1);
+    expect(preview.rows[0].data).toMatchObject({ id_type: '', id_number: '', branch_id: BRANCH_A1.id });
+    expect(validateAthleteWorkbook(csv, makeValidationContext(), 'csv').valid).toBe(false);
+
+    const workbook = generateAthleteWorkbook({
+      mode: 'export',
+      club: CLUB_A,
+      athletes: [makeBaseRow({ id_type: '', id_number: '' })],
+    });
+    expect(validateAthleteWorkbook(workbook, branchContext).newCount).toBe(1);
+
+    const partial = Buffer.from(headers + '\n' + values.replace('MyKad', ''));
+    expect(validateAthleteWorkbook(partial, branchContext, 'csv').rowErrors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'id_type', code: 'REQUIRED_FIELD' })])
+    );
+  });
+
   it('requires a complete template when updating a saved athlete', () => {
     const csv = headers + ',athlete_id\n' + values + ',79d1aac8-1b9c-4ec3-87dc-4dffd738c965';
     const result = validateAthleteWorkbook(Buffer.from(csv), branchContext, 'csv');
@@ -1059,10 +1081,10 @@ describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
 
     const member = await processAthleteWorkbookImport({
       adminClient: mockAdminClient,
-      scope,
+      scope: { ...scope, targetBranch: BRANCH_A1 },
       fileBuffer: Buffer.from(
-        'full_name,id_type,id_number,date_of_birth,gender,status\n' +
-        'Regular Member,MyKad,110203100556,2011-02-03,Female,Active\n'
+        'full_name,date_of_birth,gender,status\n' +
+        'Regular Member,2011-02-03,Female,Active\n'
       ),
       fileName: 'member.csv',
       newMemberRole: 'MEMBER',
@@ -1070,6 +1092,9 @@ describe('SCMS Athlete Excel Template, Bulk Import, and Export Suite', () => {
     });
     expect(member.commitResult?.createdCount).toBe(1);
     expect(grantedRoles).toEqual(['MEMBER', 'ATHLETE', 'MEMBER']);
+    expect(dbMembers[1]).toMatchObject({ branch_id: BRANCH_A1.id, id_type: null, ic_passport: null });
+    expect(dbMembers[1].member_no).toMatch(new RegExp('^TMP-[A-Za-z0-9_-]{9}-' + BRANCH_A1.id + '$'));
+
 
   });
 

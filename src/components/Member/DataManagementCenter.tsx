@@ -162,6 +162,8 @@ const TRANSLATIONS = {
     exportSuccessMsg: 'Successfully exported {count} athlete record(s) to {file}.',
     importTitle: 'Bulk Import Members (CSV or Excel)',
     newMemberRoleLabel: 'Add new records as',
+    temporaryIdHint: 'For branch records without an IC or passport, leave both id_type and id_number blank. SCMS assigns a temporary ID after you confirm.',
+    temporaryIdLabel: 'Temporary branch ID',
     memberOption: 'Member',
     athleteOption: 'Athlete',
     importDesc:
@@ -234,6 +236,8 @@ const TRANSLATIONS = {
     exportSuccessMsg: 'Berjaya mengeksport {count} rekod atlet ke {file}.',
     importTitle: 'Import Pukal Ahli (CSV atau Excel)',
     newMemberRoleLabel: 'Tambah rekod baharu sebagai',
+    temporaryIdHint: 'Untuk rekod cawangan tanpa IC atau pasport, kosongkan id_type dan id_number. SCMS memberikan ID sementara selepas pengesahan.',
+    temporaryIdLabel: 'ID sementara cawangan',
     memberOption: 'Ahli',
     athleteOption: 'Atlet',
     importDesc:
@@ -1207,6 +1211,8 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
           </select>
         </label>
 
+        <p className="text-xs text-slate-600 dark:text-slate-400">{t.temporaryIdHint}</p>
+
         {/* File Picker Area */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <input
@@ -1444,7 +1450,7 @@ export const DataManagementCenter: React.FC<DataManagementCenterProps> = ({
                             {r.data.full_name || '—'}
                           </td>
                           <td className="py-2 px-3 font-mono">
-                            {r.data.id_type}: {r.data.id_number || '—'}
+                            {r.data.id_number ? `${r.data.id_type}: ${r.data.id_number}` : r.action !== 'ERROR' ? t.temporaryIdLabel : '—'}
                           </td>
                           <td className="py-2 px-3">
                             {r.data.date_of_birth || '—'} ({r.data.gender || '—'})

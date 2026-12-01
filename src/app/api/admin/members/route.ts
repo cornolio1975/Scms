@@ -1,3 +1,4 @@
+import { generateTemporaryMemberNumber } from '@/lib/server/temporary-member-number';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { normalizeIdNumber } from '@/lib/excel/athlete-workbook';
@@ -155,7 +156,9 @@ export async function POST(request: Request) {
 
     const memberSequence = (count || 0) + 1001;
     const suffix = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const generatedMemberNo = `SCMS-${memberSequence}-${suffix}`;
+    const generatedMemberNo = targetBranchId && !icPassport?.trim()
+      ? generateTemporaryMemberNumber(targetBranchId)
+      : `SCMS-${memberSequence}-${suffix}`;
 
     const mergedSportData = {
       ...(sportData || {}),
@@ -186,8 +189,8 @@ export async function POST(request: Request) {
         full_name: fullName.trim(),
         gender: gender || null,
         date_of_birth: dob || null,
-        id_type: idType || null,
-        ic_passport: icPassport ? icPassport.trim() : null,
+        id_type: icPassport?.trim() ? idType || null : null,
+        ic_passport: icPassport?.trim() || null,
         nationality: nationality || 'Malaysian',
         email: email ? email.trim() : null,
         phone: phone ? phone.trim() : null,
