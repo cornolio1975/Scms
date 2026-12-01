@@ -78,6 +78,7 @@ export default function MembersDirectory({
 
   // Core Data
   const [members, setMembers] = useState<any[]>([]);
+  const [deletingMemberId, setDeletingMemberId] = useState<string | null>(null);
   const [parentContacts, setParentContacts] = useState<any[]>([]);
   const [guardianRelationships, setGuardianRelationships] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
@@ -1134,7 +1135,7 @@ export default function MembersDirectory({
             phone,
           }).eq('id', editingMember.id);
         } else {
-          await fetch('/api/admin/members', {
+          const response = await fetch('/api/admin/members', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1154,38 +1155,74 @@ export default function MembersDirectory({
               sportData: updatedSportData,
             }),
           });
+          if (!response.ok) {
+            const body = await response.json().catch(() => null);
+            throw new Error(body?.error || 'Could not save changes to this member.');
+          }
         }
       } catch (err) {
-        console.error(err);
+        alert(err instanceof Error ? err.message : 'Could not save changes to this member.');
       }
     }
 
     await fetchMembers();
   };
 
-  // Delete Member
   const handleDeleteMember = async (memberId: string) => {
-    if (!confirm('Are you sure you want to delete this member from the roster?')) return;
-    
-    // 1. Optimistic UI update (match strictly by member ID, never by shared email)
-    setMembers(prev => prev.filter(m => m.id !== memberId));
+    if (deletingMemberId || !confirm('Are you sure you want to delete this member from the roster?')) return;
 
-    if (currentClubId?.startsWith('Scms-')) {
-      const { store } = await import('@/lib/store');
-      store.deleteMember(memberId, currentUser?.fullName || 'SUPERADMIN', currentClubId);
-      await fetchMembers();
-      return;
-    }
-
+    setDeletingMemberId(memberId);
     try {
-      await fetch(
-        `/api/admin/members?memberId=${encodeURIComponent(memberId)}&clubId=${encodeURIComponent(currentClubId || '')}`,
-        { method: 'DELETE' }
-      );
+      if (currentClubId?.startsWith('Scms-')) {
+        const { store } = await import('@/lib/store');
+        store.deleteMember(memberId, currentUser?.fullName || 'SUPERADMIN', currentClubId);
+      } else {
+        const params = new URLSearchParams({ memberId, clubId: currentClubId || '' });
+        const response = await fetch(`/api/admin/members?${params}`, { method: 'DELETE' });
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          throw new Error(body?.error || 'Could not delete this member.');
+        }
+      }
+
+      setMembers((previous) => previous.filter((member) => member.id !== memberId));
       await fetchMembers();
     } catch (err) {
-      console.error('Error deleting member:', err);
+      alert(err instanceof Error ? err.message : 'Could not delete this member.');
+    } finally {
+      setDeletingMemberId(null);
     }
+  };
+
+  const renderMemberActions = (member: { id: string; branchId?: string; sourceTable?: string }) => {
+    const canManageMember = activeRole === 'SUPERADMIN' || activeRole === 'CLUB_ADMIN' ||
+      (isBranchManager && Boolean(operatorBranchId) && member.branchId === operatorBranchId);
+    if (!canManageMember) return null;
+
+    return (
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => openEditMemberModal(member)}
+          disabled={deletingMemberId === member.id}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-sky-200 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
+        >
+          <Pencil size={14} aria-hidden="true" />
+          Edit
+        </button>
+        {member.sourceTable !== 'profiles' && (
+          <button
+            type="button"
+            onClick={() => handleDeleteMember(member.id)}
+            disabled={Boolean(deletingMemberId)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-red-200 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-600 disabled:opacity-50"
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            {deletingMemberId === member.id ? 'Deleting…' : 'Delete'}
+          </button>
+        )}
+      </div>
+    );
   };
 
   // Add Parent/Guardian Submit
@@ -1443,13 +1480,12 @@ export default function MembersDirectory({
                     <th className="py-3 px-4">Dojo / Branch</th>
                     <th className="py-3 px-4">Assigned Roles</th>
                     <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredMembers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-slate-400">
+                      <td colSpan={4} className="py-12 text-center text-slate-400">
                         <Users size={32} className="mx-auto mb-2 opacity-30" />
                         <p className="font-bold text-sm">No members found</p>
                         <p className="text-xs mt-1">Try adjusting your search criteria or add a new member.</p>
@@ -1476,6 +1512,7 @@ export default function MembersDirectory({
                               </div>
                             </div>
                           </div>
+                          {renderMemberActions(m)}
                         </td>
                         <td className="py-3.5 px-4 text-slate-600">
                           <span className="font-medium text-slate-700 block">{getBranchName(m.branchId)}</span>
@@ -1523,26 +1560,6 @@ export default function MembersDirectory({
                           }`}>
                             {m.status || 'Active'}
                           </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          {(activeRole === 'SUPERADMIN' || activeRole === 'CLUB_ADMIN' || activeRole === 'BRANCH_MANAGER') && (
-                            <div className="flex items-center justify-end space-x-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button
-                                onClick={() => openEditMemberModal(m)}
-                                className="p-1.5 text-slate-400 hover:text-[#0284C7] hover:bg-sky-50 rounded-lg transition-colors"
-                                title="Edit Member Profile & Roles"
-                              >
-                                <Pencil size={15} />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteMember(m.id)}
-                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                title="Delete Member"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          )}
                         </td>
                       </tr>
                     ))
@@ -1653,13 +1670,12 @@ export default function MembersDirectory({
                     <th className="py-3 px-4">Weigh-in & Height</th>
                     <th className="py-3 px-4">Coach & Dojo</th>
                     <th className="py-3 px-4">KT 3.0 Ready</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredAthletes.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-slate-400">
+                      <td colSpan={6} className="py-12 text-center text-slate-400">
                         <Trophy size={32} className="mx-auto mb-2 opacity-30" />
                         <p className="font-bold text-sm">No athletes found</p>
                         <p className="text-xs mt-1">Assign the "ATHLETE" role to members or register a new athlete.</p>
@@ -1691,6 +1707,7 @@ export default function MembersDirectory({
                                 </div>
                               </div>
                             </div>
+                            {renderMemberActions(a)}
                           </td>
 
                           <td className="py-3.5 px-4">
@@ -1771,24 +1788,6 @@ export default function MembersDirectory({
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="flex items-center justify-end space-x-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button
-                                onClick={() => openEditMemberModal(a)}
-                                className="p-1.5 text-slate-400 hover:text-[#0284C7] hover:bg-sky-50 rounded-lg transition-colors"
-                                title="Edit Athlete Profile & Sports Data"
-                              >
-                                <Pencil size={15} />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteMember(a.id)}
-                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                title="Delete Athlete"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          </td>
                         </tr>
                       );
                     })
