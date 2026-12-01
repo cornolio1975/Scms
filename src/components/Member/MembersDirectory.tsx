@@ -1205,7 +1205,7 @@ export default function MembersDirectory({
           type="button"
           onClick={() => openEditMemberModal(member)}
           disabled={deletingMemberId === member.id}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-sky-200 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-50"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-sky-700 px-2.5 text-xs font-semibold text-white hover:bg-sky-800 focus-visible:ring-2 focus-visible:ring-sky-700 focus-visible:ring-offset-2 disabled:opacity-50"
         >
           <Pencil size={14} aria-hidden="true" />
           Edit
@@ -1215,7 +1215,7 @@ export default function MembersDirectory({
             type="button"
             onClick={() => handleDeleteMember(member.id)}
             disabled={Boolean(deletingMemberId)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-red-200 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-600 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-red-700 px-2.5 text-xs font-semibold text-white hover:bg-red-800 focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 disabled:opacity-50"
           >
             <Trash2 size={14} aria-hidden="true" />
             {deletingMemberId === member.id ? 'Deleting…' : 'Delete'}
