@@ -49,7 +49,8 @@ import {
   Award,
   CalendarCheck2,
   CreditCard,
-  GraduationCap
+  GraduationCap,
+  Database
 } from 'lucide-react';
 
 type ClubWorkspaceTab =
@@ -60,6 +61,7 @@ type ClubWorkspaceTab =
   | 'karatetech'
   | 'audit'
   | 'members'
+  | 'data-management'
   | 'volunteers'
   | 'coach-console'
   | 'parent-portal'
@@ -600,6 +602,7 @@ export default function ClubDetailsWorkspace({
           </span>
           {[
             { id: 'members', label: 'Members & Athletes', icon: Users },
+            { id: 'data-management', label: 'Data Manager', icon: Database },
             { id: 'volunteers', label: 'Volunteers', icon: HeartHandshake },
             { id: 'coach-console', label: 'Coach Console', icon: Award },
             { id: 'parent-portal', label: 'Parent Portal', icon: UserCheck },
@@ -627,7 +630,7 @@ export default function ClubDetailsWorkspace({
         </div>
 
         {/* Branch Filter for Operational Portals */}
-        {['members', 'volunteers', 'coach-console', 'parent-portal', 'attendance', 'membership-finance', 'training'].includes(activeTab) && (
+        {['members', 'data-management', 'volunteers', 'coach-console', 'parent-portal', 'attendance', 'membership-finance', 'training'].includes(activeTab) && (
           <div className="flex items-center space-x-2 px-2">
             <GitBranch size={13} className="text-indigo-600 shrink-0" />
             <select
@@ -1272,6 +1275,15 @@ export default function ClubDetailsWorkspace({
           key={`${clubId}-${selectedPortalBranchId}-members`}
           clubId={clubId}
           branchId={selectedPortalBranchId === '__ALL__' ? undefined : selectedPortalBranchId}
+        />
+      )}
+
+      {activeTab === 'data-management' && (
+        <MembersDirectory
+          key={`${clubId}-${selectedPortalBranchId}-data-management`}
+          clubId={clubId}
+          branchId={selectedPortalBranchId === '__ALL__' ? undefined : selectedPortalBranchId}
+          initialTab="data-management"
         />
       )}
 

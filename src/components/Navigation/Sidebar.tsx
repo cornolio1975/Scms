@@ -32,6 +32,7 @@ import {
   ChevronLeft,
   Sparkles,
   GitBranch,
+  Database,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -111,6 +112,12 @@ export default function Sidebar({
           label: 'Members & Athletes',
           icon: Users,
           roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'COACH', 'REGISTRATION_OFFICER'],
+        },
+        {
+          id: 'data-management',
+          label: 'Data Manager',
+          icon: Database,
+          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'REGISTRATION_OFFICER'],
         },
         {
           id: 'volunteers',

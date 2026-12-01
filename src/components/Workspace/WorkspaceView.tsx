@@ -148,7 +148,7 @@ export default function WorkspaceView({
               currentModule === 'guardians' ||
               currentModule === 'data-management') && (
               <MembersDirectory
-                key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}-${currentModule === 'data-management' ? 'dm' : 'dir'}`}
                 clubId={activeClub?.id || clubId}
                 branchId={activeBranch?.id || branchId}
                 initialTab={

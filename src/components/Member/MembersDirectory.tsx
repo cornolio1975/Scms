@@ -31,6 +31,7 @@ import {
   AlertCircle,
   ExternalLink,
   Sparkles,
+  ArrowLeft,
 } from 'lucide-react';
 import ParentGuardianDetails from './ParentGuardianDetails';
 import DataManagementCenter from './DataManagementCenter';
@@ -513,6 +514,7 @@ export default function MembersDirectory({
 
   // Edit Member Modal state & controlled fields
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editPanelTab, setEditPanelTab] = useState<'profile' | 'guardians'>('profile');
   const [editingMember, setEditingMember] = useState<any>(null);
   const [editRoles, setEditRoles] = useState<string[]>([]);
   const [editBranchId, setEditBranchId] = useState<string>('');
@@ -601,6 +603,7 @@ export default function MembersDirectory({
     setEditParentConnectedAthletes(linkedList);
     setEditParentAthleteToLink('');
     setEditParentAthleteRelation('Child');
+    setEditPanelTab('profile');
     setIsEditModalOpen(true);
   };
 
@@ -1287,6 +1290,596 @@ export default function MembersDirectory({
     );
   }
 
+  if (isEditModalOpen && editingMember) {
+    return (
+      <div key={editingMember.id} className="space-y-5 animate-fade-in pb-12">
+        {/* Top Action Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+          <div className="flex items-center space-x-3">
+            <button
+              type="button"
+              onClick={() => setIsEditModalOpen(false)}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center space-x-1.5 transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={14} />
+              <span>Back to Members</span>
+            </button>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight">Edit Member Profile</h1>
+              <div className="flex items-center space-x-2 mt-0.5">
+                <span className="font-mono text-[11px] text-[#0284C7]">ID: {editingMember.id}</span>
+                <span className="text-slate-300">•</span>
+                <span className="text-[11px] font-semibold text-slate-500">{editingMember.fullName}</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => setIsEditModalOpen(false)}
+              className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="inline-edit-member-form"
+              className="px-5 py-2 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs rounded-xl shadow-xs"
+            >
+              Save Changes
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Bar: Edit Profile | Parents / Guardians Details */}
+        <div className="flex border-b border-slate-200 gap-2 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setEditPanelTab('profile')}
+            className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+              editPanelTab === 'profile'
+                ? 'border-[#0284C7] text-[#0284C7] bg-sky-50/50'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <UserCheck size={15} />
+            <span>Edit Profile</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditPanelTab('guardians')}
+            className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+              editPanelTab === 'guardians'
+                ? 'border-[#0284C7] text-[#0284C7] bg-sky-50/50'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <HeartHandshake size={15} />
+            <span>Parents / Guardians Details</span>
+          </button>
+        </div>
+
+        {/* Inline Form Container (both tabs stay mounted so FormData submits all fields) */}
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs">
+          <form id="inline-edit-member-form" onSubmit={handleEditMemberSubmit} className="space-y-4">
+            <div className={editPanelTab === 'profile' ? 'space-y-4' : 'hidden'}>
+        {/* 1. Basic Bio */}
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Full Name</label>
+          <input
+            type="text"
+            name="fullName"
+            defaultValue={editingMember.fullName || ''}
+            className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
+            <input
+              type="email"
+              name="email"
+              defaultValue={editingMember.email || ''}
+              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Phone</label>
+            <input
+              type="tel"
+              name="phone"
+              defaultValue={editingMember.phone || ''}
+              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">IC / Passport</label>
+            <input
+              type="text"
+              name="icPassport"
+              defaultValue={editingMember.icPassport || ''}
+              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Gender</label>
+            <select
+              name="gender"
+              defaultValue={editingMember.gender || 'Male'}
+              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
+            >
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="edit-member-dob" className="block text-xs font-bold text-slate-700 uppercase mb-1">Date of Birth (required for athletes)</label>
+          <input
+            id="edit-member-dob"
+            type="date"
+            name="dob"
+            required={editRoles.includes('ATHLETE')}
+            defaultValue={(editingMember.dob || editingMember.date_of_birth || '').slice(0, 10)}
+            max={new Date().toLocaleDateString('en-CA')}
+            className="w-full min-h-11 px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
+          />
+          <p className="mt-1 text-xs text-slate-500">Enter the athlete's actual date of birth before sending to KarateTech.</p>
+        </div>
+
+        {/* 2. Coach & Dojo Affiliation Section */}
+        <div className="p-4 bg-sky-50/60 rounded-2xl border border-sky-100 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-xs text-[#0284C7] uppercase flex items-center space-x-1.5">
+              <GitBranch size={14} />
+              <span>Coach & Dojo Affiliation</span>
+            </span>
+            <span className="text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full">
+              Branch Assignment
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                Assigned Dojo / Branch *
+              </label>
+              <select
+                name="branchId"
+                value={editBranchId}
+                onChange={e => setEditBranchId(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-semibold text-slate-800"
+              >
+                <option value="">-- Main Honbu Dojo --</option>
+                {branches.map(b => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                Assigned Coach / Sensei *
+              </label>
+              <select
+                name="assignedCoachName"
+                value={editCoach}
+                onChange={e => setEditCoach(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-semibold text-slate-800"
+              >
+                <option value="Shihan Kannan">Shihan Kannan (Chief Instructor)</option>
+                <option value="Sensei Mohan">Sensei Mohan (Senior Coach)</option>
+                <option value="Sensei Bala">Sensei Bala (Branch Instructor)</option>
+                <option value="Coach Razak">Coach Razak</option>
+                <option value="Coach Lee Wei">Coach Lee Wei</option>
+                <option value="Unassigned Coach">Unassigned Coach</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Roles Management */}
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Assigned Roles</label>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {roleOptions.map(r => (
+              <label
+                key={r.val}
+                className="flex items-center space-x-2 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={editRoles.includes(r.val)}
+                  onChange={e => {
+                    if (e.target.checked) {
+                      setEditRoles(prev => [...prev, r.val]);
+                    } else {
+                      setEditRoles(prev => prev.filter(x => x !== r.val));
+                    }
+                  }}
+                  className="rounded text-[#0284C7] focus:ring-[#0284C7]"
+                />
+                <span className="text-xs font-bold text-slate-700">{r.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {/* 4. Belt Rank, Discipline & Sports Details (Conditional on ATHLETE role) */}
+        {editRoles.includes('ATHLETE') && (
+          <div className="p-4 bg-amber-50/40 rounded-2xl border border-amber-100 space-y-3 animate-fade-in">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-xs text-amber-800 uppercase flex items-center space-x-1.5">
+                <Award size={14} className="text-amber-600" />
+                <span>Belt Rank, Discipline & Weigh-In</span>
+              </span>
+              <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                Martial Arts Profile
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                  Belt Rank & Grade *
+                </label>
+                <select
+                  name="beltRank"
+                  value={editBeltRank}
+                  onChange={e => setEditBeltRank(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-bold text-slate-900"
+                >
+                  <option value="Black Belt (1st Dan+)">Black Belt (1st Dan+)</option>
+                  <option value="Black Belt (2nd Dan+)">Black Belt (2nd Dan+)</option>
+                  <option value="Black Belt (3rd Dan+)">Black Belt (3rd Dan+)</option>
+                  <option value="Brown Belt (1st Kyu)">Brown Belt (1st Kyu)</option>
+                  <option value="Brown Belt (2nd Kyu)">Brown Belt (2nd Kyu)</option>
+                  <option value="Brown Belt (3rd Kyu)">Brown Belt (3rd Kyu)</option>
+                  <option value="Brown Belt (4th-1st Kyu)">Brown Belt (4th-1st Kyu)</option>
+                  <option value="Green Belt (7th Kyu)">Green Belt (7th Kyu)</option>
+                  <option value="Green Belt (5th-6th Kyu)">Green Belt (5th-6th Kyu)</option>
+                  <option value="Blue Belt (6th Kyu)">Blue Belt (6th Kyu)</option>
+                  <option value="Yellow Belt (8th Kyu)">Yellow Belt (8th Kyu)</option>
+                  <option value="White Belt / Novice">White Belt / Novice</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                  Last Belt Grading Date
+                </label>
+                <input
+                  type="date"
+                  name="lastGradingDate"
+                  value={editGradingDate}
+                  onChange={e => setEditGradingDate(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-medium"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Discipline *</label>
+                <select
+                  name="preferredDiscipline"
+                  value={editDiscipline}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setEditDiscipline(val);
+                    if (val === 'Non-Active') {
+                      setEditCategory('N/A (Non-Active)');
+                    } else {
+                      // Suggest appropriate category
+                      const isFemale = (editingMember.gender || 'Male').toLowerCase() === 'female';
+                      const w = editingMember.sportData?.weightKg;
+                      if (val === 'Kata Only') {
+                        setEditCategory(`${isFemale ? 'Female' : 'Male'} Senior Individual Kata`);
+                      } else if (val === 'Kumite Only') {
+                        setEditCategory(`${isFemale ? 'Female' : 'Male'} Senior Kumite ${w ? (w <= 60 ? '-60kg' : w <= 67 ? '-67kg' : w <= 75 ? '-75kg' : '+75kg') : 'Open Weight'}`);
+                      } else {
+                        setEditCategory(`${isFemale ? 'Female' : 'Male'} Senior Kata & Kumite ${w ? (w <= 60 ? '-60kg' : w <= 67 ? '-67kg' : w <= 75 ? '-75kg' : '+75kg') : 'Open Weight'}`);
+                      }
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-semibold text-slate-800"
+                >
+                  <option value="Both (Kata & Kumite)">Both (Kata & Kumite)</option>
+                  <option value="Kumite Only">Kumite Only</option>
+                  <option value="Kata Only">Kata Only</option>
+                  <option value="Non-Active">Non-Active (Not Competing)</option>
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[10px] font-bold text-slate-700 uppercase">Competition Category / Division</label>
+                  {editDiscipline === 'Non-Active' && (
+                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Non-Active</span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  name="competitionCategory"
+                  value={editDiscipline === 'Non-Active' ? 'N/A (Non-Active)' : editCategory}
+                  onChange={e => setEditCategory(e.target.value)}
+                  disabled={editDiscipline === 'Non-Active'}
+                  list="karateCategories"
+                  placeholder={editDiscipline === 'Non-Active' ? 'Disabled (Non-Active)' : 'e.g. Male Senior Kumite -75kg'}
+                  className={`w-full px-3 py-2 text-xs rounded-xl font-semibold border ${
+                    editDiscipline === 'Non-Active'
+                      ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed select-none'
+                      : 'bg-white border-slate-200 text-slate-900 focus:border-[#0284C7]'
+                  }`}
+                />
+                <datalist id="karateCategories">
+                  <option value="Male Kumite -60kg (18+)" />
+                  <option value="Male Kumite -67kg (18+)" />
+                  <option value="Male Kumite -75kg (18+)" />
+                  <option value="Male Kumite -84kg (18+)" />
+                  <option value="Male Kumite +84kg (18+)" />
+                  <option value="Female Kumite -50kg (18+)" />
+                  <option value="Female Kumite -55kg (18+)" />
+                  <option value="Female Kumite -61kg (18+)" />
+                  <option value="Female Kumite +68kg (18+)" />
+                  <option value="Male Senior Individual Kata" />
+                  <option value="Female Senior Individual Kata" />
+                  <option value="Junior Male Kumite -55kg (16-17)" />
+                  <option value="Junior Male Kumite -61kg (16-17)" />
+                  <option value="Junior Female Kumite -48kg (16-17)" />
+                  <option value="Cadet Male Kumite -57kg" />
+                  <option value="Cadet Female Kumite -54kg" />
+                  <option value="Male Cadet Individual Kata" />
+                  <option value="Female Cadet Individual Kata" />
+                  <option value="U-14 Individual Kata" />
+                </datalist>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Weight (kg)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  name="weight"
+                  min="0.1"
+                  max="999"
+                  defaultValue={editingMember.sportData?.weightKg || ''}
+                  placeholder="e.g. 64.5"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Height (cm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  name="height"
+                  min="0.1"
+                  max="999"
+                  
+                  defaultValue={editingMember.sportData?.heightCm || ''}
+                  placeholder="e.g. 172"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+            </div>
+
+            <div className={editPanelTab === 'guardians' ? 'space-y-4' : 'hidden'}>
+              {!editRoles.includes('PARENT') && (
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div>
+                    <strong className="text-amber-900 block">Parent / Guardian Role Not Enabled Yet</strong>
+                    <span className="text-amber-800">Enable the Parent / Guardian role to save family &amp; guardian connections for this member.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditRoles(prev => prev.includes('PARENT') ? prev : [...prev, 'PARENT'])}
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shrink-0 cursor-pointer"
+                  >
+                    Enable Parent / Guardian Role
+                  </button>
+                </div>
+              )}
+          <div className="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-200/80 space-y-4 animate-fade-in">
+            <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
+              <span className="font-bold text-xs text-emerald-900 uppercase flex items-center space-x-1.5">
+                <Users size={15} className="text-emerald-600" />
+                <span>Parent Details & Connected Athletes</span>
+              </span>
+              <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                Family & Guardian
+              </span>
+            </div>
+
+            {/* Relationship & Preferences */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                  Primary Relationship *
+                </label>
+                <select
+                  value={editParentRelation}
+                  onChange={e => setEditParentRelation(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-emerald-600 font-semibold text-slate-800"
+                >
+                  <option value="Father">Father</option>
+                  <option value="Mother">Mother</option>
+                  <option value="Legal Guardian">Legal Guardian</option>
+                  <option value="Spouse">Spouse</option>
+                  <option value="Other">Other Relative / Guardian</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col justify-center space-y-2 pt-2">
+                <label className="flex items-center space-x-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editParentIsEmergency}
+                    onChange={e => setEditParentIsEmergency(e.target.checked)}
+                    className="rounded text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span className="text-xs font-semibold text-slate-700">Primary Emergency Contact</span>
+                </label>
+                <label className="flex items-center space-x-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editParentIsVolunteer}
+                    onChange={e => setEditParentIsVolunteer(e.target.checked)}
+                    className="rounded text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span className="text-xs font-semibold text-slate-700">Interested in Club Volunteer Program</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Connected Athletes List */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1.5">
+                Connected Athletes / Wards ({editParentConnectedAthletes.length})
+              </label>
+              {editParentConnectedAthletes.length === 0 ? (
+                <div className="p-3 bg-white/80 rounded-xl border border-dashed border-emerald-200 text-center text-xs text-slate-500">
+                  No athletes connected yet. Use the selector below to link an athlete.
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  {editParentConnectedAthletes.map(ath => (
+                    <div
+                      key={ath.athleteId}
+                      className="flex items-center justify-between p-2 bg-white rounded-xl border border-emerald-100 shadow-2xs"
+                    >
+                      <div className="flex items-center space-x-2">
+                        <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 font-black text-xs flex items-center justify-center">
+                          {ath.athleteName.charAt(0)}
+                        </div>
+                        <div>
+                          <span className="text-xs font-bold text-slate-900 block">{ath.athleteName}</span>
+                          <div className="flex items-center space-x-1.5 text-[10px]">
+                            <span className="bg-emerald-50 text-emerald-700 font-semibold px-1.5 py-0.2 rounded border border-emerald-200">
+                              {ath.relationship}
+                            </span>
+                            {ath.isEmergencyContact && (
+                              <span className="bg-rose-50 text-rose-600 font-semibold px-1.5 py-0.2 rounded border border-rose-200">
+                                Emergency Contact
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditParentConnectedAthletes(prev => prev.filter(x => x.athleteId !== ath.athleteId));
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                        title="Unlink athlete"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Connect New Athlete */}
+            <div className="p-3 bg-white/90 rounded-xl border border-emerald-200 space-y-2">
+              <span className="text-[10px] font-bold text-emerald-800 uppercase block">Connect An Athlete</span>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div className="sm:col-span-6">
+                  <select
+                    value={editParentAthleteToLink}
+                    onChange={e => setEditParentAthleteToLink(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 focus:bg-white focus:border-emerald-600"
+                  >
+                    <option value="">-- Select Athlete / Member --</option>
+                    {members
+                      .filter(m2 => m2.id !== editingMember?.id && !editParentConnectedAthletes.some(c => c.athleteId === m2.id))
+                      .map(m2 => (
+                        <option key={m2.id} value={m2.id}>
+                          {m2.fullName} ({m2.sportData?.beltRank || 'Member'})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-4">
+                  <select
+                    value={editParentAthleteRelation}
+                    onChange={e => setEditParentAthleteRelation(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 focus:bg-white focus:border-emerald-600"
+                  >
+                    <option value="Child">Child</option>
+                    <option value="Son">Son</option>
+                    <option value="Daughter">Daughter</option>
+                    <option value="Ward">Ward</option>
+                    <option value="Spouse">Spouse</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <button
+                    type="button"
+                    disabled={!editParentAthleteToLink}
+                    onClick={() => {
+                      if (!editParentAthleteToLink) return;
+                      const targetAth = members.find(m2 => m2.id === editParentAthleteToLink);
+                      if (targetAth) {
+                        setEditParentConnectedAthletes(prev => [
+                          ...prev,
+                          {
+                            id: `rel-${Date.now()}`,
+                            athleteId: targetAth.id,
+                            athleteName: targetAth.fullName,
+                            relationship: editParentAthleteRelation,
+                            isEmergencyContact: true,
+                          }
+                        ]);
+                        setEditParentAthleteToLink('');
+                      }
+                    }}
+                    className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold text-xs rounded-lg transition-colors flex items-center justify-center space-x-1"
+                  >
+                    <Plus size={14} />
+                    <span>Link</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+            </div>
+
+        <div className="pt-2 flex justify-end space-x-2 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => setIsEditModalOpen(false)}
+            className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-5 py-2 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs rounded-xl shadow-xs"
+          >
+            Save Changes
+          </button>
+        </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-fade-in pb-12">
       {/* Header Section */}
@@ -1374,20 +1967,6 @@ export default function MembersDirectory({
           <span>Parents & Guardians ({parentContacts.length})</span>
         </button>
 
-        <button
-          onClick={() => {
-            setImportFromAddMember(false);
-            setActiveTab('data-management');
-          }}
-          className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 whitespace-nowrap ${
-            activeTab === 'data-management'
-              ? 'border-[#0284C7] text-[#0284C7] bg-sky-50/50'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Database size={15} />
-          <span>Data Management Center</span>
-        </button>
       </div>
 
       {/* =================================================================== */}
@@ -2543,532 +3122,6 @@ export default function MembersDirectory({
         </div>
       )}
 
-      {/* =================================================================== */}
-      {/* EDIT MEMBER MODAL                                                   */}
-      {/* =================================================================== */}
-      {isEditModalOpen && editingMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-lg font-black text-slate-900">Edit Member Profile</h3>
-                <div className="flex items-center space-x-2 mt-0.5">
-                  <span className="font-mono text-[11px] text-[#0284C7]">ID: {editingMember.id}</span>
-                  <span className="text-slate-300">•</span>
-                  <span className="text-[11px] font-semibold text-slate-500">{editingMember.fullName}</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsEditModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleEditMemberSubmit} className="space-y-4">
-              {/* 1. Basic Bio */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Full Name</label>
-                <input
-                  type="text"
-                  name="fullName"
-                  defaultValue={editingMember.fullName || ''}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
-                  <input
-                    type="email"
-                    name="email"
-                    defaultValue={editingMember.email || ''}
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Phone</label>
-                  <input
-                    type="tel"
-                    name="phone"
-                    defaultValue={editingMember.phone || ''}
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">IC / Passport</label>
-                  <input
-                    type="text"
-                    name="icPassport"
-                    defaultValue={editingMember.icPassport || ''}
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Gender</label>
-                  <select
-                    name="gender"
-                    defaultValue={editingMember.gender || 'Male'}
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="edit-member-dob" className="block text-xs font-bold text-slate-700 uppercase mb-1">Date of Birth (required for athletes)</label>
-                <input
-                  id="edit-member-dob"
-                  type="date"
-                  name="dob"
-                  required={editRoles.includes('ATHLETE')}
-                  defaultValue={(editingMember.dob || editingMember.date_of_birth || '').slice(0, 10)}
-                  max={new Date().toLocaleDateString('en-CA')}
-                  className="w-full min-h-11 px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
-                />
-                <p className="mt-1 text-xs text-slate-500">Enter the athlete's actual date of birth before sending to KarateTech.</p>
-              </div>
-
-              {/* 2. Coach & Dojo Affiliation Section */}
-              <div className="p-4 bg-sky-50/60 rounded-2xl border border-sky-100 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-[#0284C7] uppercase flex items-center space-x-1.5">
-                    <GitBranch size={14} />
-                    <span>Coach & Dojo Affiliation</span>
-                  </span>
-                  <span className="text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full">
-                    Branch Assignment
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
-                      Assigned Dojo / Branch *
-                    </label>
-                    <select
-                      name="branchId"
-                      value={editBranchId}
-                      onChange={e => setEditBranchId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-semibold text-slate-800"
-                    >
-                      <option value="">-- Main Honbu Dojo --</option>
-                      {branches.map(b => (
-                        <option key={b.id} value={b.id}>{b.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
-                      Assigned Coach / Sensei *
-                    </label>
-                    <select
-                      name="assignedCoachName"
-                      value={editCoach}
-                      onChange={e => setEditCoach(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-semibold text-slate-800"
-                    >
-                      <option value="Shihan Kannan">Shihan Kannan (Chief Instructor)</option>
-                      <option value="Sensei Mohan">Sensei Mohan (Senior Coach)</option>
-                      <option value="Sensei Bala">Sensei Bala (Branch Instructor)</option>
-                      <option value="Coach Razak">Coach Razak</option>
-                      <option value="Coach Lee Wei">Coach Lee Wei</option>
-                      <option value="Unassigned Coach">Unassigned Coach</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Roles Management */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Assigned Roles</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {roleOptions.map(r => (
-                    <label
-                      key={r.val}
-                      className="flex items-center space-x-2 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={editRoles.includes(r.val)}
-                        onChange={e => {
-                          if (e.target.checked) {
-                            setEditRoles(prev => [...prev, r.val]);
-                          } else {
-                            setEditRoles(prev => prev.filter(x => x !== r.val));
-                          }
-                        }}
-                        className="rounded text-[#0284C7] focus:ring-[#0284C7]"
-                      />
-                      <span className="text-xs font-bold text-slate-700">{r.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* 4. Belt Rank, Discipline & Sports Details (Conditional on ATHLETE role) */}
-              {editRoles.includes('ATHLETE') && (
-                <div className="p-4 bg-amber-50/40 rounded-2xl border border-amber-100 space-y-3 animate-fade-in">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-amber-800 uppercase flex items-center space-x-1.5">
-                      <Award size={14} className="text-amber-600" />
-                      <span>Belt Rank, Discipline & Weigh-In</span>
-                    </span>
-                    <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                      Martial Arts Profile
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
-                        Belt Rank & Grade *
-                      </label>
-                      <select
-                        name="beltRank"
-                        value={editBeltRank}
-                        onChange={e => setEditBeltRank(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-bold text-slate-900"
-                      >
-                        <option value="Black Belt (1st Dan+)">Black Belt (1st Dan+)</option>
-                        <option value="Black Belt (2nd Dan+)">Black Belt (2nd Dan+)</option>
-                        <option value="Black Belt (3rd Dan+)">Black Belt (3rd Dan+)</option>
-                        <option value="Brown Belt (1st Kyu)">Brown Belt (1st Kyu)</option>
-                        <option value="Brown Belt (2nd Kyu)">Brown Belt (2nd Kyu)</option>
-                        <option value="Brown Belt (3rd Kyu)">Brown Belt (3rd Kyu)</option>
-                        <option value="Brown Belt (4th-1st Kyu)">Brown Belt (4th-1st Kyu)</option>
-                        <option value="Green Belt (7th Kyu)">Green Belt (7th Kyu)</option>
-                        <option value="Green Belt (5th-6th Kyu)">Green Belt (5th-6th Kyu)</option>
-                        <option value="Blue Belt (6th Kyu)">Blue Belt (6th Kyu)</option>
-                        <option value="Yellow Belt (8th Kyu)">Yellow Belt (8th Kyu)</option>
-                        <option value="White Belt / Novice">White Belt / Novice</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
-                        Last Belt Grading Date
-                      </label>
-                      <input
-                        type="date"
-                        name="lastGradingDate"
-                        value={editGradingDate}
-                        onChange={e => setEditGradingDate(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-medium"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Discipline *</label>
-                      <select
-                        name="preferredDiscipline"
-                        value={editDiscipline}
-                        onChange={e => {
-                          const val = e.target.value;
-                          setEditDiscipline(val);
-                          if (val === 'Non-Active') {
-                            setEditCategory('N/A (Non-Active)');
-                          } else {
-                            // Suggest appropriate category
-                            const isFemale = (editingMember.gender || 'Male').toLowerCase() === 'female';
-                            const w = editingMember.sportData?.weightKg;
-                            if (val === 'Kata Only') {
-                              setEditCategory(`${isFemale ? 'Female' : 'Male'} Senior Individual Kata`);
-                            } else if (val === 'Kumite Only') {
-                              setEditCategory(`${isFemale ? 'Female' : 'Male'} Senior Kumite ${w ? (w <= 60 ? '-60kg' : w <= 67 ? '-67kg' : w <= 75 ? '-75kg' : '+75kg') : 'Open Weight'}`);
-                            } else {
-                              setEditCategory(`${isFemale ? 'Female' : 'Male'} Senior Kata & Kumite ${w ? (w <= 60 ? '-60kg' : w <= 67 ? '-67kg' : w <= 75 ? '-75kg' : '+75kg') : 'Open Weight'}`);
-                            }
-                          }
-                        }}
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] font-semibold text-slate-800"
-                      >
-                        <option value="Both (Kata & Kumite)">Both (Kata & Kumite)</option>
-                        <option value="Kumite Only">Kumite Only</option>
-                        <option value="Kata Only">Kata Only</option>
-                        <option value="Non-Active">Non-Active (Not Competing)</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block text-[10px] font-bold text-slate-700 uppercase">Competition Category / Division</label>
-                        {editDiscipline === 'Non-Active' && (
-                          <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Non-Active</span>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        name="competitionCategory"
-                        value={editDiscipline === 'Non-Active' ? 'N/A (Non-Active)' : editCategory}
-                        onChange={e => setEditCategory(e.target.value)}
-                        disabled={editDiscipline === 'Non-Active'}
-                        list="karateCategories"
-                        placeholder={editDiscipline === 'Non-Active' ? 'Disabled (Non-Active)' : 'e.g. Male Senior Kumite -75kg'}
-                        className={`w-full px-3 py-2 text-xs rounded-xl font-semibold border ${
-                          editDiscipline === 'Non-Active'
-                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed select-none'
-                            : 'bg-white border-slate-200 text-slate-900 focus:border-[#0284C7]'
-                        }`}
-                      />
-                      <datalist id="karateCategories">
-                        <option value="Male Kumite -60kg (18+)" />
-                        <option value="Male Kumite -67kg (18+)" />
-                        <option value="Male Kumite -75kg (18+)" />
-                        <option value="Male Kumite -84kg (18+)" />
-                        <option value="Male Kumite +84kg (18+)" />
-                        <option value="Female Kumite -50kg (18+)" />
-                        <option value="Female Kumite -55kg (18+)" />
-                        <option value="Female Kumite -61kg (18+)" />
-                        <option value="Female Kumite +68kg (18+)" />
-                        <option value="Male Senior Individual Kata" />
-                        <option value="Female Senior Individual Kata" />
-                        <option value="Junior Male Kumite -55kg (16-17)" />
-                        <option value="Junior Male Kumite -61kg (16-17)" />
-                        <option value="Junior Female Kumite -48kg (16-17)" />
-                        <option value="Cadet Male Kumite -57kg" />
-                        <option value="Cadet Female Kumite -54kg" />
-                        <option value="Male Cadet Individual Kata" />
-                        <option value="Female Cadet Individual Kata" />
-                        <option value="U-14 Individual Kata" />
-                      </datalist>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Weight (kg)</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        name="weight"
-                        min="0.1"
-                        max="999"
-                        defaultValue={editingMember.sportData?.weightKg || ''}
-                        placeholder="e.g. 64.5"
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Height (cm)</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        name="height"
-                        min="0.1"
-                        max="999"
-                        required={editRoles.includes('ATHLETE')}
-                        defaultValue={editingMember.sportData?.heightCm || ''}
-                        placeholder="e.g. 172"
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0284C7]"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 5. Parent Details & Connected Athletes (Conditional on PARENT role) */}
-              {editRoles.includes('PARENT') && (
-                <div className="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-200/80 space-y-4 animate-fade-in">
-                  <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
-                    <span className="font-bold text-xs text-emerald-900 uppercase flex items-center space-x-1.5">
-                      <Users size={15} className="text-emerald-600" />
-                      <span>Parent Details & Connected Athletes</span>
-                    </span>
-                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                      Family & Guardian
-                    </span>
-                  </div>
-
-                  {/* Relationship & Preferences */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
-                        Primary Relationship *
-                      </label>
-                      <select
-                        value={editParentRelation}
-                        onChange={e => setEditParentRelation(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-emerald-600 font-semibold text-slate-800"
-                      >
-                        <option value="Father">Father</option>
-                        <option value="Mother">Mother</option>
-                        <option value="Legal Guardian">Legal Guardian</option>
-                        <option value="Spouse">Spouse</option>
-                        <option value="Other">Other Relative / Guardian</option>
-                      </select>
-                    </div>
-
-                    <div className="flex flex-col justify-center space-y-2 pt-2">
-                      <label className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={editParentIsEmergency}
-                          onChange={e => setEditParentIsEmergency(e.target.checked)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500"
-                        />
-                        <span className="text-xs font-semibold text-slate-700">Primary Emergency Contact</span>
-                      </label>
-                      <label className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={editParentIsVolunteer}
-                          onChange={e => setEditParentIsVolunteer(e.target.checked)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500"
-                        />
-                        <span className="text-xs font-semibold text-slate-700">Interested in Club Volunteer Program</span>
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Connected Athletes List */}
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1.5">
-                      Connected Athletes / Wards ({editParentConnectedAthletes.length})
-                    </label>
-                    {editParentConnectedAthletes.length === 0 ? (
-                      <div className="p-3 bg-white/80 rounded-xl border border-dashed border-emerald-200 text-center text-xs text-slate-500">
-                        No athletes connected yet. Use the selector below to link an athlete.
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                        {editParentConnectedAthletes.map(ath => (
-                          <div
-                            key={ath.athleteId}
-                            className="flex items-center justify-between p-2 bg-white rounded-xl border border-emerald-100 shadow-2xs"
-                          >
-                            <div className="flex items-center space-x-2">
-                              <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 font-black text-xs flex items-center justify-center">
-                                {ath.athleteName.charAt(0)}
-                              </div>
-                              <div>
-                                <span className="text-xs font-bold text-slate-900 block">{ath.athleteName}</span>
-                                <div className="flex items-center space-x-1.5 text-[10px]">
-                                  <span className="bg-emerald-50 text-emerald-700 font-semibold px-1.5 py-0.2 rounded border border-emerald-200">
-                                    {ath.relationship}
-                                  </span>
-                                  {ath.isEmergencyContact && (
-                                    <span className="bg-rose-50 text-rose-600 font-semibold px-1.5 py-0.2 rounded border border-rose-200">
-                                      Emergency Contact
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditParentConnectedAthletes(prev => prev.filter(x => x.athleteId !== ath.athleteId));
-                              }}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                              title="Unlink athlete"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Connect New Athlete */}
-                  <div className="p-3 bg-white/90 rounded-xl border border-emerald-200 space-y-2">
-                    <span className="text-[10px] font-bold text-emerald-800 uppercase block">Connect An Athlete</span>
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                      <div className="sm:col-span-6">
-                        <select
-                          value={editParentAthleteToLink}
-                          onChange={e => setEditParentAthleteToLink(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 focus:bg-white focus:border-emerald-600"
-                        >
-                          <option value="">-- Select Athlete / Member --</option>
-                          {members
-                            .filter(m2 => m2.id !== editingMember?.id && !editParentConnectedAthletes.some(c => c.athleteId === m2.id))
-                            .map(m2 => (
-                              <option key={m2.id} value={m2.id}>
-                                {m2.fullName} ({m2.sportData?.beltRank || 'Member'})
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                      <div className="sm:col-span-4">
-                        <select
-                          value={editParentAthleteRelation}
-                          onChange={e => setEditParentAthleteRelation(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 focus:bg-white focus:border-emerald-600"
-                        >
-                          <option value="Child">Child</option>
-                          <option value="Son">Son</option>
-                          <option value="Daughter">Daughter</option>
-                          <option value="Ward">Ward</option>
-                          <option value="Spouse">Spouse</option>
-                          <option value="Other">Other</option>
-                        </select>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <button
-                          type="button"
-                          disabled={!editParentAthleteToLink}
-                          onClick={() => {
-                            if (!editParentAthleteToLink) return;
-                            const targetAth = members.find(m2 => m2.id === editParentAthleteToLink);
-                            if (targetAth) {
-                              setEditParentConnectedAthletes(prev => [
-                                ...prev,
-                                {
-                                  id: `rel-${Date.now()}`,
-                                  athleteId: targetAth.id,
-                                  athleteName: targetAth.fullName,
-                                  relationship: editParentAthleteRelation,
-                                  isEmergencyContact: true,
-                                }
-                              ]);
-                              setEditParentAthleteToLink('');
-                            }
-                          }}
-                          className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold text-xs rounded-lg transition-colors flex items-center justify-center space-x-1"
-                        >
-                          <Plus size={14} />
-                          <span>Link</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="pt-2 flex justify-end space-x-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsEditModalOpen(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs rounded-xl shadow-xs"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* =================================================================== */}
       {/* EDIT PARENT / GUARDIAN MODAL                                        */}
       {/* =================================================================== */}
       {isEditGuardianModalOpen && editingGuardian && (
