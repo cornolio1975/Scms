@@ -1,316 +1,274 @@
 'use client';
 
-/**
- * Scms Membership & Finance Module
- * Section 12 & 54: Plans, Invoices, DuitNow QR / FPX payment logging, and printable receipt generation
- */
-
-import React, { useState } from 'react';
-import { store } from '@/lib/store';
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { MessageCircle, Printer, Receipt } from 'lucide-react';
+import { loadFeeCollections, saveFeeCollection } from '@/app/actions/club-operations';
 import { useAuth } from '@/context/AuthContext';
-import { Invoice, PaymentReceipt, InvoiceStatus } from '@/types';
-import {
-  CreditCard,
-  Plus,
-  Receipt,
-  CheckCircle2,
-  Clock,
-  Search,
-  Filter,
-  ArrowRight,
-  Printer,
-  Download,
-} from 'lucide-react';
-import { generateImmutableId } from '@/lib/idGenerator';
+import { collectionDate, invoiceNumber, money, paymentMethods, whatsappNumber } from '@/lib/club-operations';
+import type { Collection, PaymentMethod } from '@/lib/club-operations';
 
 interface FinanceModuleProps {
   clubId?: string;
   branchId?: string;
 }
 
-export default function FinanceModule({ clubId, branchId }: FinanceModuleProps = {}) {
-  const { activeClub, activeBranch, currentUser } = useAuth();
-  const effectiveClubId = clubId || activeClub?.id || 'Scms-CLUB-000001';
-  const effectiveBranchId = branchId !== '__ALL__' ? (branchId || activeBranch?.id) : undefined;
+type PaymentMember = {
+  id: string; full_name: string; member_no: string; phone: string | null; guardian_phone: string | null;
+};
 
-  const [activeTab, setActiveTab] = useState<'invoices' | 'receipts' | 'plans'>('invoices');
-  const [statusFilter, setStatusFilter] = useState<string>('All');
-  const [selectedReceipt, setSelectedReceipt] = useState<PaymentReceipt | null>(null);
+const field = 'mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900';
+const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-sky-700 px-4 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50';
 
-  // Quick Pay Modal State
-  const [payingInvoice, setPayingInvoice] = useState<Invoice | null>(null);
-  const [payAmount, setPayAmount] = useState<number>(0);
-  const [payMethod, setPayMethod] = useState<PaymentReceipt['paymentMethod']>('DuitNow QR');
-  const [payRef, setPayRef] = useState<string>('');
-
-  let invoices = store.invoices.filter(i => i.clubId === effectiveClubId);
-  let receipts = store.receipts.filter(r => r.clubId === effectiveClubId);
-
-  if (effectiveBranchId) {
-    const branchMemberIds = store.getMembers(effectiveClubId, effectiveBranchId).map(m => m.id);
-    invoices = invoices.filter(i => branchMemberIds.includes(i.memberId));
-    receipts = receipts.filter(r => {
-      const parentInvoice = store.invoices.find(inv => inv.id === r.invoiceId);
-      return parentInvoice && branchMemberIds.includes(parentInvoice.memberId);
-    });
-  }
-
-  const filteredInvoices = invoices.filter(
-    i => (statusFilter === 'All' ? true : i.status === statusFilter)
-  );
-
-  const handleOpenPay = (inv: Invoice) => {
-    setPayingInvoice(inv);
-    setPayAmount(inv.balanceDue);
-    setPayRef(`DN-${Math.floor(10000000 + Math.random() * 90000000)}`);
-  };
-
-  const handleRecordPaymentSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payingInvoice) return;
-
-    const receipt = store.recordPayment(
-      payingInvoice.id,
-      payAmount,
-      payMethod,
-      currentUser?.fullName || 'Cashier',
-      payRef
-    );
-
-    setPayingInvoice(null);
-    if (receipt) {
-      setSelectedReceipt(receipt);
-    }
-  };
+export default function FinanceModule({ clubId, branchId }: FinanceModuleProps) {
+  const { activeClub, activeBranch } = useAuth();
+  const resolvedClubId = clubId || activeClub?.id;
+  const resolvedBranchId = branchId === '__ALL__' ? undefined : branchId || activeBranch?.id;
 
   return (
-    <div className="space-y-6 animate-fade-in pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <div className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#0284C7] uppercase tracking-wider mb-1">
-            <CreditCard size={14} />
-            <span>Financial Administration</span>
+    <section className="space-y-5 pb-10">
+      <header className="border-b border-slate-200 pb-5">
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-950">
+          <Receipt size={23} className="text-sky-700" /> Fee & Payment Collection
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">Record member payments and share paid invoices.</p>
+      </header>
+      {resolvedClubId ? (
+        <Collections key={JSON.stringify([resolvedClubId, resolvedBranchId])}
+          clubId={resolvedClubId} branchId={resolvedBranchId} />
+      ) : <p className="text-sm text-slate-600">Select a club to view payments.</p>}
+    </section>
+  );
+}
+
+function Collections({ clubId, branchId }: { clubId: string; branchId?: string }) {
+  const [members, setMembers] = useState<PaymentMember[]>([]);
+  const [clubName, setClubName] = useState('');
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [selected, setSelected] = useState<Collection | null>(null);
+  const [phone, setPhone] = useState('');
+  const [memberId, setMemberId] = useState('');
+  const [memberSearch, setMemberSearch] = useState('');
+  const paymentId = useRef<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const result = await loadFeeCollections({ clubId, branchId }, page);
+        if (cancelled) return;
+        if ('collections' in result) {
+          setCollections(result.collections);
+          setHasMore(result.hasMore);
+          if ('members' in result) setMembers(result.members);
+          if ('clubName' in result) setClubName(result.clubName);
+          setLoaded(true);
+        } else setLoadError(result.error);
+      } catch {
+        if (!cancelled) setLoadError('Unable to load payment collections.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, [clubId, branchId, page, attempt]);
+
+  useEffect(() => {
+    if (selected && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [selected]);
+
+  function refresh(nextPage: number) {
+    setLoadError('');
+    setLoading(true);
+    setPage(nextPage);
+    setAttempt(previous => previous + 1);
+  }
+
+  function openInvoice(collection: Collection) {
+    const member = members.find(entry => entry.id === collection.member_id);
+    setPhone([member?.guardian_phone, member?.phone].find(value => value && whatsappNumber(value)) || '');
+    setSelected(collection);
+  }
+
+  async function collect(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const amount = String(values.get('amount') || '');
+    if (!/^\d{1,6}(\.\d{1,2})?$/.test(amount)) {
+      setSaveError('Enter a valid MYR amount with up to two decimal places.');
+      return;
+    }
+    setSaving(true);
+    setSaveError('');
+    try {
+      paymentId.current ||= crypto.randomUUID();
+      const result = await saveFeeCollection({ clubId, branchId }, {
+        id: paymentId.current, memberId,
+        description: String(values.get('description') || ''),
+        amountSen: Math.round(Number(amount) * 100),
+        method: values.get('method') as PaymentMethod,
+        reference: String(values.get('reference') || ''),
+      });
+      if ('collection' in result) {
+        paymentId.current = null;
+        form.reset();
+        setMemberId('');
+        setMemberSearch('');
+        openInvoice(result.collection);
+        refresh(0);
+      } else setSaveError(result.error || 'Unable to save this payment.');
+    } catch {
+      setSaveError('Could not confirm the payment. Retry this form to check the same submission.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const number = whatsappNumber(phone);
+  const query = memberSearch.trim().toLocaleLowerCase();
+  const visibleMembers = members.filter(member => member.id === memberId ||
+    member.full_name.toLocaleLowerCase().includes(query) || member.member_no?.toLocaleLowerCase().includes(query));
+  const message = selected ? [
+    clubName, `Paid invoice ${invoiceNumber(selected)}`, '',
+    `Member: ${selected.member_name}`, `For: ${selected.description}`,
+    `Paid: ${money(selected.amount_sen)}`, `Method: ${selected.method}`,
+    `Date: ${collectionDate(selected.collected_at)} (MYT)`,
+    ...(selected.reference ? [`Reference: ${selected.reference}`] : []),
+    'Balance due: RM 0.00',
+  ].join('\n') : '';
+
+  return (
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(19rem,1fr)_minmax(0,2fr)]">
+      <form onSubmit={collect} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <h2 className="mb-4 text-base font-semibold text-slate-950">Record a payment</h2>
+        <fieldset disabled={saving || !loaded} className="space-y-3 text-sm font-medium text-slate-700">
+          <label className="block">Find a member
+            <input type="search" value={memberSearch} onChange={event => setMemberSearch(event.target.value)}
+              placeholder="Name or member number" className={field} />
+          </label>
+          <label className="block">Member
+            <select value={memberId} required onChange={event => setMemberId(event.target.value)} className={field}>
+              <option value="">{visibleMembers.length ? 'Select a member' : 'No members found'}</option>
+              {visibleMembers.map(member => <option key={member.id} value={member.id}>
+                {member.full_name}{member.member_no ? ` · ${member.member_no}` : ''}
+              </option>)}
+            </select>
+          </label>
+          <label className="block">Payment for
+            <input name="description" required maxLength={160} placeholder="e.g. December training fee" className={field} />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+            <label className="block">Amount (MYR)
+              <input name="amount" type="number" inputMode="decimal" min="0.01" max="999999.99"
+                step="0.01" required placeholder="0.00" className={field} />
+            </label>
+            <label className="block">Payment method
+              <select name="method" className={field}>
+                {paymentMethods.map(method => <option key={method}>{method}</option>)}
+              </select>
+            </label>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">
-            Finance & Invoicing Desk
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Manage membership fee schedules, generate official club invoices, and log digital payments.
-          </p>
+          <label className="block">Transaction reference <span className="text-slate-500">(optional)</span>
+            <input name="reference" maxLength={100} className={field} />
+          </label>
+          {saveError && <p role="alert" className="text-rose-700">{saveError}</p>}
+          <button type="submit" disabled={!members.length} className={`${primary} w-full`}>
+            {saving ? 'Saving payment…' : 'Save & issue invoice'}
+          </button>
+        </fieldset>
+      </form>
+
+      <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-200 p-4 sm:p-5">
+          <h2 className="text-base font-semibold text-slate-950">Payment history</h2>
         </div>
+        {loadError && <div role="alert" className="flex flex-wrap gap-3 p-4 text-sm text-rose-700">
+          {loadError} <button type="button" onClick={() => refresh(page)} className="font-semibold underline">Try again</button>
+        </div>}
+        {loading && <p role="status" className="p-4 text-sm text-slate-600">Loading payments…</p>}
+        {!loading && !loadError && !collections.length && <p className="p-4 text-sm text-slate-600">No payments recorded.</p>}
+        {!loading && !loadError && collections.length > 0 && (
+          <ul className="divide-y divide-slate-100">
+            {collections.map(entry => (
+              <li key={entry.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 p-4 sm:px-5">
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="break-words text-sm font-semibold text-slate-900">{entry.member_name}</p>
+                  <p className="break-words text-sm text-slate-600">{entry.description}</p>
+                  <p className="mt-1 text-xs text-slate-500">{collectionDate(entry.collected_at)} · {entry.method}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-semibold tabular-nums text-slate-900">{money(entry.amount_sen)}</p>
+                  <button type="button" onClick={() => openInvoice(entry)}
+                    className="min-h-10 text-sm font-semibold text-sky-700 hover:underline">
+                    {invoiceNumber(entry)}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(page > 0 || hasMore) && <div className="flex justify-between border-t border-slate-100 p-4 text-sm">
+          <button type="button" disabled={loading || page === 0} onClick={() => refresh(page - 1)}
+            className="font-semibold text-sky-700 disabled:opacity-40">Previous</button>
+          <span className="text-slate-600">Page {page + 1}</span>
+          <button type="button" disabled={loading || !hasMore || Boolean(loadError)} onClick={() => refresh(page + 1)}
+            className="font-semibold text-sky-700 disabled:opacity-40">Next</button>
+        </div>}
       </div>
 
-      {/* Tabs */}
-      <div className="flex space-x-2 border-b border-slate-200 overflow-x-auto pb-px">
-        <button
-          onClick={() => setActiveTab('invoices')}
-          className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 ${
-            activeTab === 'invoices'
-              ? 'border-[#0284C7] text-[#0284C7] bg-sky-50/50'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <CreditCard size={15} />
-          <span>Invoices ({invoices.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('receipts')}
-          className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 ${
-            activeTab === 'receipts'
-              ? 'border-[#0284C7] text-[#0284C7] bg-sky-50/50'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Receipt size={15} />
-          <span>Receipts Archive ({receipts.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('plans')}
-          className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 ${
-            activeTab === 'plans'
-              ? 'border-[#0284C7] text-[#0284C7] bg-sky-50/50'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <span>Fee Plans</span>
-        </button>
-      </div>
-
-      {/* 1. INVOICES TAB */}
-      {activeTab === 'invoices' && (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
-                  <tr>
-                    <th className="py-3 px-4">Invoice No.</th>
-                    <th className="py-3 px-4">Member Name</th>
-                    <th className="py-3 px-4">Due Date</th>
-                    <th className="py-3 px-4">Total</th>
-                    <th className="py-3 px-4">Paid</th>
-                    <th className="py-3 px-4">Balance</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredInvoices.map(inv => (
-                    <tr key={inv.id} className="hover:bg-slate-50/80">
-                      <td className="py-3 px-4 font-mono font-bold text-[#0284C7]">{inv.invoiceNumber}</td>
-                      <td className="py-3 px-4 font-bold text-slate-900">{inv.memberName}</td>
-                      <td className="py-3 px-4 text-slate-500">{inv.dueDate}</td>
-                      <td className="py-3 px-4 font-semibold text-slate-900">MYR {inv.total.toFixed(2)}</td>
-                      <td className="py-3 px-4 text-emerald-600 font-semibold">MYR {inv.amountPaid.toFixed(2)}</td>
-                      <td className="py-3 px-4 font-black text-slate-900">MYR {inv.balanceDue.toFixed(2)}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            inv.status === 'Paid'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-amber-50 text-amber-700'
-                          }`}
-                        >
-                          {inv.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        {inv.balanceDue > 0 ? (
-                          <button
-                            onClick={() => handleOpenPay(inv)}
-                            className="py-1 px-3 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold rounded-lg transition-colors shadow-xs touch-target"
-                          >
-                            Log Payment
-                          </button>
-                        ) : (
-                          <span className="text-slate-400 font-medium italic">Settled</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      {selected && (
+        <dialog ref={dialog} onClose={() => setSelected(null)} aria-labelledby="paid-invoice-title"
+          className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-950/60 print:fixed print:inset-0 print:m-0 print:max-h-none print:w-full print:max-w-none print:border-0 print:shadow-none">
+          <style>{`@media print { body * { visibility: hidden; } .scms-print-invoice, .scms-print-invoice * { visibility: visible; } }`}</style>
+          <div className="scms-print-invoice">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="paid-invoice-title" className="text-xl font-bold text-slate-950">Paid invoice</h2>
+                <p className="text-sm text-slate-600">{clubName}</p>
+              </div>
+              <button type="button" onClick={() => dialog.current?.close()} className="min-h-10 text-sm font-semibold text-slate-600 print:hidden">Close</button>
             </div>
+            <dl className="my-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg bg-slate-50 p-4 text-sm">
+              <dt>Invoice</dt><dd className="font-semibold">{invoiceNumber(selected)}</dd>
+              <dt>Member</dt><dd className="break-words">{selected.member_name}</dd>
+              <dt>Payment for</dt><dd className="break-words">{selected.description}</dd>
+              <dt>Collected</dt><dd>{collectionDate(selected.collected_at)} MYT</dd>
+              <dt>Method</dt><dd>{selected.method}</dd>
+              {selected.reference && <><dt>Reference</dt><dd className="break-words">{selected.reference}</dd></>}
+              <dt>Amount paid</dt><dd className="font-bold text-emerald-800">{money(selected.amount_sen)}</dd>
+              <dt>Balance due</dt><dd>{money(0)}</dd>
+            </dl>
           </div>
-        </div>
-      )}
-
-      {/* 2. RECEIPTS TAB */}
-      {activeTab === 'receipts' && (
-        <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-xs space-y-4">
-          <h3 className="font-extrabold text-base text-slate-900">Official Receipts</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
-                <tr>
-                  <th className="py-3 px-4">Receipt No.</th>
-                  <th className="py-3 px-4">Date & Time</th>
-                  <th className="py-3 px-4">Member Name</th>
-                  <th className="py-3 px-4">Amount</th>
-                  <th className="py-3 px-4">Payment Method</th>
-                  <th className="py-3 px-4">Received By</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {receipts.map(r => (
-                  <tr key={r.id} className="hover:bg-slate-50">
-                    <td className="py-3 px-4 font-mono font-bold text-emerald-600">{r.receiptNumber}</td>
-                    <td className="py-3 px-4 text-slate-500">{r.paymentDate}</td>
-                    <td className="py-3 px-4 font-bold text-slate-900">{r.memberName}</td>
-                    <td className="py-3 px-4 font-black text-slate-900">MYR {r.amount.toFixed(2)}</td>
-                    <td className="py-3 px-4 text-slate-700">{r.paymentMethod} ({r.referenceNo || 'Direct'})</td>
-                    <td className="py-3 px-4 text-slate-500">{r.receivedBy}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* LOG PAYMENT MODAL */}
-      {payingInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-              <h3 className="font-black text-lg text-slate-900">Log Payment Receipt</h3>
-              <button onClick={() => setPayingInvoice(null)} className="text-slate-400 hover:text-slate-600">
-                ✕
+          <div className="space-y-3 print:hidden">
+            <label className="block text-sm font-medium text-slate-700">Recipient WhatsApp number
+              <input type="tel" autoComplete="off" value={phone} onChange={event => setPhone(event.target.value)}
+                placeholder="+60 12 345 6789" className={field} />
+            </label>
+            <p className="text-xs text-slate-600">Check the recipient number, then tap Send in WhatsApp.</p>
+            <div className="flex flex-wrap gap-2">
+              {number ? <a href={`https://wa.me/${number}?text=${encodeURIComponent(message)}`}
+                target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800">
+                <MessageCircle size={16} /> Send via WhatsApp
+              </a> : <button type="button" disabled className="min-h-11 rounded-lg bg-slate-100 px-4 text-sm text-slate-500">Send via WhatsApp</button>}
+              <button type="button" onClick={() => window.print()}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-4 text-sm font-semibold">
+                <Printer size={16} /> Print
               </button>
             </div>
-
-            <form onSubmit={handleRecordPaymentSubmit} className="space-y-4">
-              <div>
-                <span className="text-xs text-slate-400 block">Settling Invoice:</span>
-                <span className="font-bold text-sm text-slate-900 font-mono">
-                  {payingInvoice.invoiceNumber} — {payingInvoice.memberName}
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                  Payment Amount (MYR) *
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={payAmount}
-                  onChange={e => setPayAmount(parseFloat(e.target.value))}
-                  className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                  Payment Method
-                </label>
-                <select
-                  value={payMethod}
-                  onChange={e => setPayMethod(e.target.value as any)}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl font-medium"
-                >
-                  <option value="DuitNow QR">DuitNow QR 📱</option>
-                  <option value="FPX">Online Banking (FPX)</option>
-                  <option value="Cash">Cash at Dojo Desk 💵</option>
-                  <option value="Credit Card">Credit / Debit Card 💳</option>
-                  <option value="Bank Transfer">Direct Bank Transfer</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                  Transaction Reference No.
-                </label>
-                <input
-                  type="text"
-                  value={payRef}
-                  onChange={e => setPayRef(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setPayingInvoice(null)}
-                  className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs rounded-xl shadow-xs"
-                >
-                  Confirm & Issue Receipt
-                </button>
-              </div>
-            </form>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

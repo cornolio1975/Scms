@@ -604,7 +604,7 @@ export default function ClubDetailsWorkspace({
             { id: 'coach-console', label: 'Coach Console', icon: Award },
             { id: 'parent-portal', label: 'Parent Portal', icon: UserCheck },
             { id: 'attendance', label: 'Attendance', icon: CalendarCheck2 },
-            { id: 'membership-finance', label: 'Membership & Fees', icon: CreditCard },
+            { id: 'membership-finance', label: 'Fee Collection', icon: CreditCard },
             { id: 'training', label: 'Training & Groups', icon: GraduationCap },
           ].map(tab => {
             const Icon = tab.icon;
@@ -1287,7 +1287,7 @@ export default function ClubDetailsWorkspace({
         <CoachConsole
           key={`${clubId}-${selectedPortalBranchId}-coach`}
           clubId={clubId}
-          branchId={selectedPortalBranchId === '__ALL__' ? undefined : selectedPortalBranchId}
+          branchId={selectedPortalBranchId}
         />
       )}
 
@@ -1303,7 +1303,7 @@ export default function ClubDetailsWorkspace({
         <CoachConsole
           key={`${clubId}-${selectedPortalBranchId}-attendance`}
           clubId={clubId}
-          branchId={selectedPortalBranchId === '__ALL__' ? undefined : selectedPortalBranchId}
+          branchId={selectedPortalBranchId}
         />
       )}
 
@@ -1311,7 +1311,7 @@ export default function ClubDetailsWorkspace({
         <FinanceModule
           key={`${clubId}-${selectedPortalBranchId}-finance`}
           clubId={clubId}
-          branchId={selectedPortalBranchId === '__ALL__' ? undefined : selectedPortalBranchId}
+          branchId={selectedPortalBranchId}
         />
       )}
 
@@ -1319,7 +1319,7 @@ export default function ClubDetailsWorkspace({
         <CoachConsole
           key={`${clubId}-${selectedPortalBranchId}-training`}
           clubId={clubId}
-          branchId={selectedPortalBranchId === '__ALL__' ? undefined : selectedPortalBranchId}
+          branchId={selectedPortalBranchId}
         />
       )}
 

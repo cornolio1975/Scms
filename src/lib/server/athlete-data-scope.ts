@@ -74,8 +74,9 @@ export async function resolveAuthorizedScope(params: {
   userId: string;
   clubId: string | null | undefined;
   branchId?: string | null | undefined;
+  additionalRoles?: readonly string[];
 }): Promise<ResolvedOperatorScope> {
-  const { adminClient, userId, clubId, branchId } = params;
+  const { adminClient, userId, clubId, branchId, additionalRoles = [] } = params;
 
   if (!userId) {
     throw new ScopeAuthorizationError(401, 'UNAUTHENTICATED', 'Authentication required.');
@@ -191,7 +192,14 @@ export async function resolveAuthorizedScope(params: {
 
   const isBranchManagerOnly = !isGlobalAdmin && !isClubAdmin && managerBranchIdsForClub.size > 0;
 
-  if (!isGlobalAdmin && !isClubAdmin && managerBranchIdsForClub.size === 0) {
+  const additionalClubRoles = roles.filter(r =>
+    additionalRoles.includes(r.role) && r.club_id === targetClubRow.id
+  );
+  const hasClubRole = additionalClubRoles.some(r => !r.branch_id);
+  const additionalBranchIds = new Set(additionalClubRoles.map(r => r.branch_id));
+  const hasScopedRole = !isBranchManagerOnly && (hasClubRole || Boolean(cleanBranchId && additionalBranchIds.has(cleanBranchId)));
+
+  if (!isGlobalAdmin && !isClubAdmin && !isBranchManagerOnly && !hasScopedRole) {
     throw new ScopeAuthorizationError(
       403,
       'UNAUTHORIZED_CLUB_ACCESS',
@@ -286,7 +294,9 @@ export async function resolveAuthorizedScope(params: {
   }
 
   const authorizedBranches = Array.from(clubBranches.values()).filter(
-    (b) => !isBranchManagerOnly || managerBranchIdsForClub.has(b.id.toLowerCase())
+    (b) => isClubAdmin || (isBranchManagerOnly
+      ? managerBranchIdsForClub.has(b.id.toLowerCase())
+      : hasClubRole || additionalBranchIds.has(b.id))
   );
 
   const targetClub: ClubScopeInfo = {
