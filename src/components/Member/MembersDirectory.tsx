@@ -1265,11 +1265,28 @@ export default function MembersDirectory({
       }
     }
 
-    if (editParentConnectedAthletes.length > 0) {
+    // Include any pending selection in the Connect Athlete/Sibling dropdown even if user clicked Save Changes directly
+    const effectiveConnectedAthletes = [...editParentConnectedAthletes];
+    if (editParentAthleteToLink && !effectiveConnectedAthletes.some(a => a.athleteId === editParentAthleteToLink)) {
+      const pendingAth = members.find(m2 => m2.id === editParentAthleteToLink);
+      if (pendingAth) {
+        effectiveConnectedAthletes.push({
+          id: `rel-${Date.now()}`,
+          athleteId: pendingAth.id,
+          athleteName: pendingAth.fullName,
+          relationship: editParentAthleteRelation,
+          isEmergencyContact: true,
+        });
+      }
+    }
+
+    if (effectiveConnectedAthletes.length > 0) {
+      const parentNameToSync = editGuardianName.trim() || fullName;
+      const parentPhoneToSync = editGuardianPhone.trim() || phone;
       await syncParentDetailsToLinkedAthletes(
-        editParentConnectedAthletes.map(a => a.athleteId),
-        fullName,
-        phone
+        effectiveConnectedAthletes.map(a => a.athleteId),
+        parentNameToSync,
+        parentPhoneToSync
       );
     }
 
@@ -2072,6 +2089,15 @@ export default function MembersDirectory({
                             isEmergencyContact: true,
                           }
                         ]);
+                        // If linking a sibling who already has parent details and current member has none, copy them over
+                        if (!editGuardianName.trim()) {
+                          const sibGuardianName = (targetAth.guardianName || (targetAth as any).guardian_name || '').trim();
+                          const sibGuardianPhone = (targetAth.guardianPhone || (targetAth as any).guardian_phone || '').trim();
+                          if (sibGuardianName) {
+                            setEditGuardianName(sibGuardianName);
+                            if (sibGuardianPhone) setEditGuardianPhone(sibGuardianPhone);
+                          }
+                        }
                         setEditParentAthleteToLink('');
                       }
                     }}
