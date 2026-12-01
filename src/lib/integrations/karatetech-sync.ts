@@ -24,7 +24,7 @@ export interface KarateTechParticipantPayload {
   dob: string; // YYYY-MM-DD
   passport_ic: string;
   weight: number;
-  height: number;
+  height?: number | null;
   email?: string | null;
   phone?: string | null;
   club_id?: string | null;
@@ -132,7 +132,7 @@ export function toKarateTechPayload(input: any): KarateTechParticipantPayload {
   const weight = rawWeight != null && rawWeight !== '' ? Number(rawWeight) : NaN;
 
   const rawHeight = input.height ?? input.heightCm ?? input.sportData?.heightCm;
-  const height = rawHeight != null && rawHeight !== '' ? Number(rawHeight) : NaN;
+  const height = rawHeight != null && rawHeight !== '' && Number(rawHeight) !== 0 ? Number(rawHeight) : null;
 
   const email = input.email ? String(input.email).trim() : null;
   const phone = input.phone ? String(input.phone).trim() : null;
@@ -170,7 +170,7 @@ export function toKarateTechPayload(input: any): KarateTechParticipantPayload {
     dob,
     passport_ic: passportIc,
     weight: isNaN(weight) ? (null as any) : weight,
-    height: isNaN(height) ? (null as any) : height,
+    height: height != null && Number.isFinite(height) ? height : null,
     email,
     phone,
     club_id: clubId,
@@ -432,7 +432,7 @@ export class KarateTechSyncService {
       missing.push('weight (> 0 kg)');
     }
     if (!payload.passport_ic || ['N/A', 'NA'].includes(payload.passport_ic.trim().toUpperCase())) missing.push('passport_ic (real IC/passport)');
-    if (payload.height == null || !Number.isFinite(payload.height) || payload.height <= 0) {
+    if (payload.height != null && (!Number.isFinite(payload.height) || payload.height <= 0)) {
       missing.push('height (> 0 cm)');
     }
 
