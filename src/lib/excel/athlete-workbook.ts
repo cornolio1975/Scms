@@ -608,7 +608,8 @@ export function generateAthleteWorkbook(options: GenerateWorkbookOptions): Buffe
     '5. Keep identification numbers, phone numbers, postcodes, and UUIDs formatted as Text so leading zeros are preserved.',
     '6. Enter date_of_birth in YYYY-MM-DD format (e.g. 2012-05-19). Birth dates cannot be in the future.',
     '7. Multiple siblings may share the same parent/guardian email and phone number. Athlete identity is never inferred from name or email alone.',
-    '8. Supported file limits: .xlsx format only, max 5 MB file size, max 2,000 athlete rows per import. Formulas, macros, and external links are rejected.',
+    '8. For branch records without an IC or passport, leave both id_type and id_number blank to use a temporary member ID.',
+    '9. Supported file limits: .xlsx format only, max 5 MB file size, max 2,000 athlete rows per import. Formulas, macros, and external links are rejected.',
   ];
   for (const rule of rules) {
     pushGuideRow([{ col: 'A', text: rule, style: 0 }]);
@@ -665,13 +666,13 @@ export function generateAthleteWorkbook(options: GenerateWorkbookOptions): Buffe
     ],
     [
       'id_type',
-      'Required',
+      'Required with ID number',
       'MyKad, MyKid, Passport, Other',
       'Identification document type (members.id_type). Use dropdown.',
     ],
     [
       'id_number',
-      'Required',
+      'Optional for branch records without identification',
       'Text (preserves leading zeros)',
       'IC, MyKid, or Passport number (members.ic_passport). Must be unique within the same club.',
     ],
@@ -1199,7 +1200,7 @@ export function validateAthleteWorkbook(
   );
   // Updates need the full record so omitted CSV columns cannot clear saved values.
   const requiredHeaders = format === 'csv' && !hasUpdates
-    ? ['full_name', 'id_type', 'id_number', 'date_of_birth', 'gender', 'status'] as const
+    ? ['full_name', 'date_of_birth', 'gender', 'status'] as const
     : ATHLETE_BASE_COLUMNS;
 
   for (const reqHeader of requiredHeaders) {
@@ -1594,15 +1595,19 @@ export function validateAthleteWorkbook(
       });
     }
 
-    let canonicalIdType: AllowedIdType = 'MyKad';
-    if (!rawIdType) {
+    const savedMember = existingById.get(rawAthleteId.toLowerCase());
+    const usesTemporaryId = Boolean(
+      resolvedBranch && !rawIdType && !rawIdNumber && !savedMember?.ic_passport?.trim()
+    );
+    let canonicalIdType: AllowedIdType | '' = '';
+    if (!rawIdType && !usesTemporaryId) {
       errors.push({
         rowNumber,
         field: 'id_type',
         code: 'REQUIRED_FIELD',
         message: 'id_type is required.',
       });
-    } else {
+    } else if (rawIdType) {
       const matchedType = ALLOWED_ID_TYPES.find(
         (t) => t.toLowerCase() === rawIdType.toLowerCase()
       );
@@ -1618,7 +1623,7 @@ export function validateAthleteWorkbook(
       }
     }
 
-    if (!rawIdNumber) {
+    if (!rawIdNumber && !usesTemporaryId) {
       errors.push({
         rowNumber,
         field: 'id_number',

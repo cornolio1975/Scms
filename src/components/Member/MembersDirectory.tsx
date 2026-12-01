@@ -501,6 +501,7 @@ export default function MembersDirectory({
   const [newBeltRank, setNewBeltRank] = useState<string>('White Belt / Novice');
   const [newCoach, setNewCoach] = useState<string>('Shihan Kannan');
   const [newBranchId, setNewBranchId] = useState<string>('');
+  const canUseTemporaryId = Boolean(currentClubId && !currentClubId.startsWith('Scms-') && (operatorBranchId || newBranchId));
   const [newGradingDate, setNewGradingDate] = useState<string>('');
 
   useEffect(() => {
@@ -759,7 +760,8 @@ export default function MembersDirectory({
         (m.fullName || '').toLowerCase().includes(q) ||
         (m.email || '').toLowerCase().includes(q) ||
         (m.phone || '').toLowerCase().includes(q) ||
-        (m.icPassport || '').toLowerCase().includes(q);
+        (m.icPassport || '').toLowerCase().includes(q) ||
+        (m.memberNo || '').toLowerCase().includes(q);
       const matchesStatus = statusFilter === 'All' || m.status === statusFilter;
       const matchesRole = roleFilter === 'All' || (m.roles && m.roles.includes(roleFilter));
       return matchesSearch && matchesStatus && matchesRole;
@@ -1392,7 +1394,7 @@ export default function MembersDirectory({
               <Search className="absolute left-3 top-2.5 text-slate-400" size={16} />
               <input
                 type="text"
-                placeholder="Search by name, email, phone, IC/passport..."
+                placeholder="Search by name, email, phone, or ID..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#0284C7] focus:bg-white"
@@ -1477,9 +1479,13 @@ export default function MembersDirectory({
                         </td>
                         <td className="py-3.5 px-4 text-slate-600">
                           <span className="font-medium text-slate-700 block">{getBranchName(m.branchId)}</span>
-                          {m.icPassport && (
-                            <span className="text-[10px] text-slate-400 font-mono">IC: {m.icPassport}</span>
-                          )}
+                          {m.icPassport ? (
+                            <span className="text-[10px] text-slate-500 font-mono">IC: {m.icPassport}</span>
+                          ) : m.memberNo?.startsWith('TMP-') ? (
+                            <span className="block break-all text-[10px] text-slate-500 font-mono">
+                              Temporary ID: {m.memberNo}
+                            </span>
+                          ) : null}
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="flex flex-wrap gap-1">
@@ -2233,14 +2239,17 @@ export default function MembersDirectory({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">IC / Passport *</label>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">IC / Passport{canUseTemporaryId ? '' : ' *'}</label>
                   <input
                     type="text"
                     name="icPassport"
-                    required
+                    required={!canUseTemporaryId}
                     placeholder="040922-10-8888"
                     className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-[#0284C7] focus:ring-[#0284C7]"
                   />
+                  {canUseTemporaryId && (
+                    <p className="mt-1 text-xs text-slate-600">Leave blank to assign a temporary branch ID.</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Gender</label>

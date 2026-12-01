@@ -1,3 +1,4 @@
+import { generateTemporaryMemberNumber } from './temporary-member-number';
 import { createClient as createSupabaseAdminClient, SupabaseClient } from '@supabase/supabase-js';
 import {
   AthleteWorkbookRowData,
@@ -573,10 +574,9 @@ export async function processAthleteWorkbookImport(params: {
 
     if (row.action === 'CREATE') {
       seqCounter++;
-      const memberNo = `${clubPrefix}-${seqCounter}-${Math.random()
-        .toString(36)
-        .substring(2, 6)
-        .toUpperCase()}`;
+      const memberNo = d.branch_id && !d.id_number
+        ? generateTemporaryMemberNumber(d.branch_id)
+        : `${clubPrefix}-${seqCounter}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
       const sportData: Record<string, unknown> = {};
       if (newMemberRole === 'ATHLETE') sportData.preferredDiscipline = 'Kumite';
@@ -605,8 +605,8 @@ export async function processAthleteWorkbookImport(params: {
         full_name: d.full_name,
         gender: d.gender,
         date_of_birth: d.date_of_birth || null,
-        id_type: d.id_type,
-        ic_passport: d.id_number,
+        id_type: d.id_type || null,
+        ic_passport: d.id_number || null,
         nationality: d.nationality || null,
         email: d.email || null,
         phone: d.phone || null,
@@ -707,8 +707,8 @@ export async function processAthleteWorkbookImport(params: {
         full_name: d.full_name,
         gender: d.gender,
         date_of_birth: d.date_of_birth || null,
-        id_type: d.id_type,
-        ic_passport: d.id_number,
+        id_type: d.id_type || existing.id_type || null,
+        ic_passport: d.id_number || existing.ic_passport || null,
         nationality: d.nationality || null,
         email: d.email || null,
         phone: d.phone || null,
