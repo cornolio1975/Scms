@@ -525,6 +525,8 @@ export default function MembersDirectory({
   const [editCategory, setEditCategory] = useState<string>('');
 
   // Edit Parent / Guardian extended fields for Member
+  const [editGuardianName, setEditGuardianName] = useState<string>('');
+  const [editGuardianPhone, setEditGuardianPhone] = useState<string>('');
   const [editParentRelation, setEditParentRelation] = useState<string>('Legal Guardian');
   const [editParentIsEmergency, setEditParentIsEmergency] = useState<boolean>(true);
   const [editParentIsVolunteer, setEditParentIsVolunteer] = useState<boolean>(false);
@@ -597,6 +599,8 @@ export default function MembersDirectory({
     setEditGradingDate(targetMember.sportData?.lastGradingDate || '');
     setEditDiscipline(getAthleteDiscipline(targetMember));
     setEditCategory(getAthleteCategory(targetMember));
+    setEditGuardianName(targetMember.guardianName || targetMember.guardian_name || existingParent?.fullName || '');
+    setEditGuardianPhone(targetMember.guardianPhone || targetMember.guardian_phone || existingParent?.contactNumber || '');
     setEditParentRelation(existingParent?.relationship || 'Legal Guardian');
     setEditParentIsEmergency(true);
     setEditParentIsVolunteer(existingParent?.isVolunteerEligible ?? false);
@@ -1047,6 +1051,8 @@ export default function MembersDirectory({
           nationality: nationality || m.nationality,
           medicalNotes: medicalNotes !== undefined ? medicalNotes : m.medicalNotes,
           assignedCoachName,
+          guardianName: editGuardianName.trim() || undefined,
+          guardianPhone: editGuardianPhone.trim() || undefined,
           sportData: updatedSportData,
         };
       }
@@ -1073,6 +1079,8 @@ export default function MembersDirectory({
         nationality,
         medicalNotes,
         assignedCoachName,
+        guardianName: editGuardianName.trim() || undefined,
+        guardianPhone: editGuardianPhone.trim() || undefined,
         sportData: updatedSportData,
       }, currentUser?.fullName || 'SUPERADMIN');
 
@@ -1155,6 +1163,8 @@ export default function MembersDirectory({
               nationality,
               medicalNotes,
               assignedCoachName,
+              guardianName: editGuardianName.trim() || null,
+              guardianPhone: editGuardianPhone.trim() || null,
               sportData: updatedSportData,
             }),
           });
@@ -1702,6 +1712,120 @@ export default function MembersDirectory({
               </span>
             </div>
 
+            {/* Parent / Guardian Name & Contact Number */}
+            <div className="p-3 bg-white/90 rounded-xl border border-emerald-200 space-y-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                  Connect Existing Parent / Guardian (Reuse for Siblings)
+                </label>
+                <select
+                  value=""
+                  onChange={e => {
+                    const selectedVal = e.target.value;
+                    if (!selectedVal) return;
+                    if (selectedVal.startsWith('saved-guardian:')) {
+                      try {
+                        const parsed = JSON.parse(selectedVal.slice('saved-guardian:'.length));
+                        setEditGuardianName(parsed.name || '');
+                        setEditGuardianPhone(parsed.phone || '');
+                      } catch {}
+                      return;
+                    }
+                    const pContact = parentContacts.find(p => p.id === selectedVal);
+                    if (pContact) {
+                      setEditGuardianName(pContact.fullName || '');
+                      setEditGuardianPhone(pContact.contactNumber || '');
+                      return;
+                    }
+                    const memMatch = members.find(m2 => m2.id === selectedVal);
+                    if (memMatch) {
+                      setEditGuardianName(memMatch.fullName || '');
+                      setEditGuardianPhone(memMatch.phone || '');
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-600 font-semibold text-slate-800"
+                >
+                  <option value="">-- Select Existing Parent / Guardian or Member --</option>
+                  {(() => {
+                    const seen = new Set<string>();
+                    const opts: { key: string; value: string; label: string }[] = [];
+
+                    parentContacts.forEach(p => {
+                      const norm = `${(p.fullName || '').trim().toLowerCase()}|${(p.contactNumber || '').replace(/\D/g, '')}`;
+                      if (p.fullName && !seen.has(norm)) {
+                        seen.add(norm);
+                        opts.push({
+                          key: `pc-${p.id}`,
+                          value: p.id,
+                          label: `${p.fullName}${p.contactNumber ? ` (${p.contactNumber})` : ''} — Parent Registry`,
+                        });
+                      }
+                    });
+
+                    members.forEach(m2 => {
+                      const gName = (m2.guardianName || (m2 as any).guardian_name || '').trim();
+                      const gPhone = (m2.guardianPhone || (m2 as any).guardian_phone || '').trim();
+                      if (!gName) return;
+                      const norm = `${gName.toLowerCase()}|${gPhone.replace(/\D/g, '')}`;
+                      if (!seen.has(norm)) {
+                        seen.add(norm);
+                        opts.push({
+                          key: `sg-${m2.id}`,
+                          value: `saved-guardian:${JSON.stringify({ name: gName, phone: gPhone })}`,
+                          label: `${gName}${gPhone ? ` (${gPhone})` : ''} — Saved Parent / Guardian`,
+                        });
+                      }
+                    });
+
+                    members
+                      .filter(m2 => m2.id !== editingMember?.id)
+                      .forEach(m2 => {
+                        opts.push({
+                          key: `mem-${m2.id}`,
+                          value: m2.id,
+                          label: `${m2.fullName}${m2.phone ? ` (${m2.phone})` : ''} — Club Member`,
+                        });
+                      });
+
+                    return opts.map(o => (
+                      <option key={o.key} value={o.value}>
+                        {o.label}
+                      </option>
+                    ));
+                  })()}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                    Parent / Guardian Name
+                  </label>
+                  <input
+                    type="text"
+                    name="guardianName"
+                    value={editGuardianName}
+                    onChange={e => setEditGuardianName(e.target.value)}
+                    placeholder="Enter parent / guardian full name"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-emerald-600 font-semibold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                    Contact Number
+                  </label>
+                  <input
+                    type="tel"
+                    name="guardianPhone"
+                    value={editGuardianPhone}
+                    onChange={e => setEditGuardianPhone(e.target.value)}
+                    placeholder="e.g. +6012-3456789"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-emerald-600 font-semibold text-slate-800"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Relationship & Preferences */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -1716,6 +1840,9 @@ export default function MembersDirectory({
                   <option value="Father">Father</option>
                   <option value="Mother">Mother</option>
                   <option value="Legal Guardian">Legal Guardian</option>
+                  <option value="Sibling">Sibling</option>
+                  <option value="Brother">Brother</option>
+                  <option value="Sister">Sister</option>
                   <option value="Spouse">Spouse</option>
                   <option value="Other">Other Relative / Guardian</option>
                 </select>
@@ -1793,9 +1920,9 @@ export default function MembersDirectory({
               )}
             </div>
 
-            {/* Connect New Athlete */}
+            {/* Connect New Athlete / Sibling */}
             <div className="p-3 bg-white/90 rounded-xl border border-emerald-200 space-y-2">
-              <span className="text-[10px] font-bold text-emerald-800 uppercase block">Connect An Athlete</span>
+              <span className="text-[10px] font-bold text-emerald-800 uppercase block">Connect An Athlete / Sibling</span>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <div className="sm:col-span-6">
                   <select
@@ -1803,7 +1930,7 @@ export default function MembersDirectory({
                     onChange={e => setEditParentAthleteToLink(e.target.value)}
                     className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800 focus:bg-white focus:border-emerald-600"
                   >
-                    <option value="">-- Select Athlete / Member --</option>
+                    <option value="">-- Select Athlete / Sibling / Member --</option>
                     {members
                       .filter(m2 => m2.id !== editingMember?.id && !editParentConnectedAthletes.some(c => c.athleteId === m2.id))
                       .map(m2 => (
@@ -1822,6 +1949,9 @@ export default function MembersDirectory({
                     <option value="Child">Child</option>
                     <option value="Son">Son</option>
                     <option value="Daughter">Daughter</option>
+                    <option value="Sibling">Sibling</option>
+                    <option value="Brother">Brother</option>
+                    <option value="Sister">Sister</option>
                     <option value="Ward">Ward</option>
                     <option value="Spouse">Spouse</option>
                     <option value="Other">Other</option>

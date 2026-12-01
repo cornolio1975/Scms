@@ -190,6 +190,7 @@ export interface Member {
   isVolunteer: boolean;
   guardianId?: string; // FK to Member or User if minor
   guardianName?: string;
+  guardianPhone?: string;
   trainingGroupId?: string;
   assignedCoachId?: string;
   assignedCoachName?: string;
