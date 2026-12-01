@@ -9,7 +9,15 @@ import type { AttendanceStatus } from '@/types';
 type Scope = { clubId: string; branchId?: string };
 type Purpose = 'attendance' | 'collection';
 type Failure = { error: string };
-type RosterMember = { id: string; branch_id: string | null; full_name: string; member_no: string };
+type RosterMember = {
+  id: string;
+  branch_id: string | null;
+  branch_name?: string | null;
+  full_name: string;
+  member_no: string;
+  is_athlete?: boolean;
+  sport_data?: Record<string, any> | null;
+};
 type PaymentMember = RosterMember & { phone: string | null; guardian_phone: string | null };
 
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -38,7 +46,7 @@ function memberQuery(scope: Authorized, purpose: Purpose) {
   let query = scope.admin.from('members')
     .select(purpose === 'collection'
       ? 'id, branch_id, full_name, member_no, phone, guardian_phone'
-      : 'id, branch_id, full_name, member_no')
+      : 'id, branch_id, full_name, member_no, is_athlete, sport_data')
     .eq('club_id', scope.clubId);
   if (scope.branchId) query = query.eq('branch_id', scope.branchId);
   if (purpose === 'attendance') query = query.in('status', ['Active', 'ACTIVE', 'active']);
@@ -70,12 +78,23 @@ function validDate(date: string) {
 }
 
 export async function loadDailyAttendance(input: Scope, date: string): Promise<Failure | {
-  members: RosterMember[]; marks: Record<string, AttendanceStatus>;
+  clubName: string;
+  branchName: string;
+  members: RosterMember[];
+  marks: Record<string, AttendanceStatus>;
 }> {
   if (!validDate(date)) return { error: 'Select a valid attendance date.' };
   try {
     const scope = await authorize(input, 'attendance');
-    const members: RosterMember[] = await listMembers(scope, 'attendance');
+    const [members, branchesRes] = await Promise.all([
+      listMembers(scope, 'attendance') as Promise<RosterMember[]>,
+      scope.admin.from('club_branches').select('id, name').eq('club_id', scope.clubId),
+    ]);
+    const branchNameMap = new Map((branchesRes.data || []).map((b: any) => [b.id, b.name]));
+    members.forEach(m => {
+      m.branch_name = m.branch_id ? (branchNameMap.get(m.branch_id) || null) : null;
+    });
+    const branchName = scope.branchId ? (branchNameMap.get(scope.branchId) || 'Assigned Dojo') : 'All Club Dojos';
     const memberBranches = new Map(members.map(member => [member.id, member.branch_id]));
     const marks: Record<string, AttendanceStatus> = {};
     const size = 500;
@@ -88,7 +107,7 @@ export async function loadDailyAttendance(input: Scope, date: string): Promise<F
       for (const row of data) {
         if (memberBranches.get(row.member_id) === row.branch_id) marks[row.member_id] = row.status;
       }
-      if (data.length < size) return { members, marks };
+      if (data.length < size) return { clubName: scope.clubName, branchName, members, marks };
     }
   } catch (error) {
     return issue(error, 'Unable to load attendance. Please try again.');
