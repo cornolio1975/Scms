@@ -20,7 +20,7 @@ export async function syncContext(clubId: string, branchId?: string) {
   const clubManager = roles?.some(r => ['CLUB_ADMIN', 'CLUB_CO_ADMIN'].includes(r.role) && r.club_id === clubId);
   const branches = roles?.filter(r => r.role === 'BRANCH_MANAGER' && r.club_id === clubId && r.branch_id).map(r => r.branch_id) || [];
   if (!admin && !clubManager && !branches.length) throw new IntegrationError('You do not have permission to transfer athletes for this club.', 403);
-  const { data: club, error: clubError } = await db.from('clubs').select('id,name,display_name').eq('id', clubId).maybeSingle();
+  const { data: club, error: clubError } = await db.from('clubs').select('id,name,display_name,short_name').eq('id', clubId).maybeSingle();
   if (clubError || !club) throw new IntegrationError('Club not found or inaccessible.', 404);
   const requestedBranch = branchId && branchId !== '__ALL__' ? branchId : null;
   if (requestedBranch && !admin && !clubManager && !branches.includes(requestedBranch)) {
@@ -69,7 +69,7 @@ export function sourcePayload(profile: any, context: Awaited<ReturnType<typeof s
   const allowed = ['gender','dob','passport_ic','weight','height','nationality_code'];
   const supplied = Object.fromEntries(allowed.filter(k => details[k] != null && details[k] !== '').map(k => [k, details[k]]));
   const payload = toKarateTechPayload({ ...profile, ...supplied, scms_participant_id: profile.id, full_name: profile.full_name,
-    club_id: context.club.id, scms_club_id: context.club.id, club_name: context.club.display_name || context.club.name });
+    club_id: context.club.id, scms_club_id: context.club.id, club_name: context.club.display_name || context.club.short_name || context.club.name });
   try { KarateTechSyncService.validatePayload(payload); } catch (error) {
     throw new IntegrationError(error instanceof Error ? error.message : 'Invalid athlete details.', 422);
   }
