@@ -150,14 +150,9 @@ export default function Sidebar({
         },
         {
           id: 'membership-finance',
-          label: 'Membership & Fees',
+          label: 'Fee & Payment Collection',
           icon: CreditCard,
           roles: ['CLUB_ADMIN', 'BRANCH_MANAGER', 'FINANCE'],
-          subItems: [
-            { id: 'membership-plans', label: 'Plans & Renewals' },
-            { id: 'invoices', label: 'Invoices & Billing' },
-            { id: 'receipts', label: 'Receipts & Payments' },
-          ],
         },
         {
           id: 'training',

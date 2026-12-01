@@ -480,30 +480,6 @@ export default function DashboardOverview({ onSelectModule }: DashboardOverviewP
             )}
           </div>
 
-          {/* Today's Training Schedule */}
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="font-extrabold text-base text-slate-900">Today's Class Rosters</h3>
-              <button
-                onClick={() => onSelectModule('coach-console')}
-                className="text-xs font-bold text-[#0284C7] hover:underline"
-              >
-                Open Coach Console
-              </button>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <div className="p-3 bg-slate-50 rounded-xl flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-slate-900 block">Elite Kumite Squad (16+)</span>
-                  <span className="text-slate-500">Honbu Dojo Tatami Arena • 19:30 - 21:30</span>
-                </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                  18 Present
-                </span>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Right 1 Column: Activity Feed (Section 25) */}

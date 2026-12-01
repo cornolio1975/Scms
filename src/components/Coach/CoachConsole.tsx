@@ -1,227 +1,177 @@
 'use client';
 
-/**
- * Scms Coach Console Component
- * Section 16 & 39: Dedicated Coach Console, mobile-first attendance taking, athlete progression, and squad management
- */
-
-import React, { useState } from 'react';
-import { store } from '@/lib/store';
+import { useEffect, useState } from 'react';
+import { CalendarCheck2, Save } from 'lucide-react';
+import { loadDailyAttendance, saveDailyAttendance } from '@/app/actions/club-operations';
 import { useAuth } from '@/context/AuthContext';
-import { Member, AttendanceStatus } from '@/types';
-import {
-  Award,
-  CalendarCheck2,
-  Users,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Sparkles,
-  Save,
-  MessageSquare,
-  Trophy,
-  ChevronRight,
-  Filter,
-} from 'lucide-react';
+import { attendanceStatuses, malaysiaDate } from '@/lib/club-operations';
+import type { AttendanceStatus } from '@/types';
 
 interface CoachConsoleProps {
   clubId?: string;
   branchId?: string;
 }
 
-export default function CoachConsole({ clubId, branchId }: CoachConsoleProps = {}) {
-  const { currentUser, activeClub, activeBranch } = useAuth();
-  const effectiveClubId = clubId || activeClub?.id || 'Scms-CLUB-000001';
-  const effectiveBranchId = branchId !== '__ALL__' ? (branchId || activeBranch?.id) : undefined;
+type Member = { id: string; full_name: string; member_no: string };
 
-  let clubSessions = store.sessions.filter(s => s.clubId === effectiveClubId);
-  if (effectiveBranchId) {
-    clubSessions = clubSessions.filter(s => !s.branchId || s.branchId === effectiveBranchId);
-  }
-  const defaultSessionId = clubSessions[0]?.id || 'sess-01';
+const statusStyles = {
+  Present: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  Absent: 'border-rose-200 bg-rose-50 text-rose-800',
+  Late: 'border-amber-200 bg-amber-50 text-amber-900',
+  Excused: 'border-sky-200 bg-sky-50 text-sky-800',
+};
 
-  const [selectedSessionId, setSelectedSessionId] = useState<string>(defaultSessionId);
-  const [rosterStatus, setRosterStatus] = useState<Record<string, AttendanceStatus>>({
-    'Scms-MEM-000001': 'Present',
-    'Scms-MEM-000002': 'Present',
-    'Scms-MEM-000004': 'Late',
-  });
-  const [rosterRemarks, setRosterRemarks] = useState<Record<string, string>>({
-    'Scms-MEM-000001': 'Sharp kata timing and focus',
-    'Scms-MEM-000004': 'Puchong traffic delay',
-  });
-  const [isSaved, setIsSaved] = useState(false);
-
-  let trainingGroups = store.trainingGroups.filter(
-    tg => tg.clubId === effectiveClubId
-  );
-  if (effectiveBranchId) {
-    trainingGroups = trainingGroups.filter(tg => !tg.branchId || tg.branchId === effectiveBranchId);
-  }
-
-  const athletes = store.getMembers(effectiveClubId, effectiveBranchId).filter(m => m.isAthlete);
-  const activeSession = clubSessions.find(s => s.id === selectedSessionId) || clubSessions[0] || store.sessions[0];
-
-  const handleStatusChange = (memberId: string, status: AttendanceStatus) => {
-    setRosterStatus(prev => ({ ...prev, [memberId]: status }));
-    setIsSaved(false);
-  };
-
-  const handleSaveAttendance = () => {
-    if (!activeSession) return;
-    const records = Object.entries(rosterStatus).map(([memberId, status]) => ({
-      memberId,
-      status,
-      remarks: rosterRemarks[memberId],
-    }));
-
-    store.recordAttendance(activeSession.id, records, currentUser?.fullName || 'Coach');
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
-  };
+export default function CoachConsole({ clubId, branchId }: CoachConsoleProps) {
+  const { activeClub, activeBranch } = useAuth();
+  const resolvedClubId = clubId || activeClub?.id;
+  const resolvedBranchId = branchId === '__ALL__' ? undefined : branchId || activeBranch?.id;
+  const [date, setDate] = useState(malaysiaDate);
 
   return (
-    <div className="space-y-6 animate-fade-in pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+    <section className="space-y-5 pb-10">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <div className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#0284C7] uppercase tracking-wider mb-1">
-            <Award size={14} />
-            <span>Operational Console</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">
-            Coach Console & Roster
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-950">
+            <CalendarCheck2 size={23} className="text-sky-700" /> Attendance
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Conduct daily training roll calls, log technical notes, and oversee athlete championship preparation.
-          </p>
+          <p className="mt-1 text-sm text-slate-600">Review and record the daily roster.</p>
         </div>
+        <label className="grid gap-1 text-sm font-medium text-slate-700">
+          Attendance date
+          <input type="date" value={date} max={malaysiaDate()} required
+            onChange={event => setDate(event.target.value)}
+            className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-slate-900" />
+        </label>
+      </header>
+      {resolvedClubId && date ? (
+        <DailyRoster key={JSON.stringify([resolvedClubId, resolvedBranchId, date])}
+          clubId={resolvedClubId} branchId={resolvedBranchId} date={date} />
+      ) : <p className="text-sm text-slate-600">{resolvedClubId ? 'Select a date.' : 'Select a club to view attendance.'}</p>}
+    </section>
+  );
+}
 
-        {isSaved && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 animate-fade-in">
-            <CheckCircle2 size={16} className="text-emerald-600" />
-            <span>Attendance Saved Successfully!</span>
-          </div>
-        )}
+function DailyRoster({ clubId, branchId, date }: { clubId: string; branchId?: string; date: string }) {
+  const [members, setMembers] = useState<Member[]>([]);
+  const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
+  const [changes, setChanges] = useState<Record<string, AttendanceStatus>>({});
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const result = await loadDailyAttendance({ clubId, branchId }, date);
+        if (cancelled) return;
+        if ('members' in result) {
+          setMembers(result.members);
+          setMarks(result.marks);
+        } else setError(result.error);
+      } catch {
+        if (!cancelled) setError('Unable to load the roster. Please try again.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, [clubId, branchId, date, attempt]);
+
+  async function save() {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await saveDailyAttendance({ clubId, branchId }, date, changes);
+      if ('saved' in result) {
+        setMarks(previous => ({ ...previous, ...changes }));
+        setChanges({});
+        setNotice(`Saved attendance for ${result.saved} ${result.saved === 1 ? 'member' : 'members'}.`);
+      } else setError(result.error || 'Attendance could not be saved.');
+    } catch {
+      setError('Could not confirm the save. Your selections are still on screen.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) return <p role="status" className="text-sm text-slate-600">Loading roster…</p>;
+  if (!members.length) return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm">
+      <p role={error ? 'alert' : undefined}>{error || 'There are no active members in this roster.'}</p>
+      {error && <button type="button" className="mt-3 font-semibold text-sky-700" onClick={() => {
+        setError('');
+        setLoading(true);
+        setAttempt(value => value + 1);
+      }}>Try again</button>}
+    </div>
+  );
+
+  const statuses = { ...marks, ...changes };
+  const query = search.trim().toLocaleLowerCase();
+  const visibleMembers = members.filter(member =>
+    member.full_name.toLocaleLowerCase().includes(query) || member.member_no?.toLocaleLowerCase().includes(query)
+  );
+  const marked = members.filter(member => statuses[member.id]).length;
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 p-4">
+        <label className="grid w-full max-w-sm gap-1 text-sm font-medium text-slate-700">
+          Find a member
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+            placeholder="Name or member number" className="min-h-11 rounded-lg border border-slate-300 px-3" />
+        </label>
+        <p className="text-sm text-slate-600">{marked} of {members.length} marked</p>
       </div>
-
-      {/* Grid: Left = Take Attendance Session (Mobile First), Right = Squad Overview */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* ATTENDANCE ROLL CALL (2 Columns on Large Screens) */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-[#0284C7] tracking-wider block">
-                  Today's Active Class
-                </span>
-                <h3 className="font-extrabold text-lg text-slate-900 leading-snug">
-                  {activeSession?.groupName || 'Elite Kumite Squad'}
-                </h3>
-                <span className="text-xs text-slate-500">
-                  {activeSession?.venue} • {activeSession?.startTime} - {activeSession?.endTime}
-                </span>
-              </div>
-
-              <button
-                onClick={handleSaveAttendance}
-                className="py-2.5 px-5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs sm:text-sm flex items-center justify-center space-x-2 shadow-xs transition-all touch-target"
-              >
-                <Save size={16} />
-                <span>Save Attendance</span>
-              </button>
+      <ul className="divide-y divide-slate-100">
+        {visibleMembers.map(member => (
+          <li key={member.id} className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+              <p className="break-words font-semibold text-slate-900">{member.full_name}</p>
+              <p className="text-xs text-slate-500">{member.member_no || 'Member'}</p>
             </div>
-
-            {/* Roster Cards (Touch Optimized for Mobile Coaches) */}
-            <div className="space-y-3">
-              {athletes.slice(0, 5).map(ath => {
-                const currentStatus = rosterStatus[ath.id] || 'Present';
-
-                return (
-                  <div
-                    key={ath.id}
-                    className="p-4 bg-slate-50/80 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
-                  >
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 rounded-xl bg-sky-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
-                        {ath.fullName.charAt(0)}
-                      </div>
-                      <div>
-                        <span className="font-extrabold text-sm text-slate-900 block leading-tight">
-                          {ath.fullName}
-                        </span>
-                        <span className="text-xs text-slate-500">
-                          {ath.id} • {ath.sportData?.beltRank || 'Karateka'} • {ath.sportData?.weightKg || 0}kg
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Touch Friendly Attendance Selector */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(['Present', 'Absent', 'Late', 'Excused'] as AttendanceStatus[]).map(st => {
-                        const isSelected = currentStatus === st;
-                        return (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() => handleStatusChange(ath.id, st)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all touch-target ${
-                              isSelected
-                                ? st === 'Present'
-                                  ? 'bg-emerald-600 text-white shadow-xs'
-                                  : st === 'Absent'
-                                  ? 'bg-rose-600 text-white shadow-xs'
-                                  : st === 'Late'
-                                  ? 'bg-amber-600 text-white shadow-xs'
-                                  : 'bg-slate-600 text-white shadow-xs'
-                                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            {st}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
+            <div role="group" aria-label={`Attendance for ${member.full_name}`}
+              className="grid w-full max-w-sm grid-cols-4 gap-1.5">
+              {attendanceStatuses.map(status => {
+                const selected = statuses[member.id] === status;
+                return <button key={status} type="button" aria-pressed={selected} disabled={saving}
+                  onClick={() => {
+                    setNotice('');
+                    setChanges(previous => {
+                      const next = { ...previous };
+                      if (marks[member.id] === status) delete next[member.id];
+                      else next[member.id] = status;
+                      return next;
+                    });
+                  }}
+                  className={`min-h-11 rounded-lg border px-1 text-xs font-semibold ${selected
+                    ? statusStyles[status]
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                  {status}
+                </button>;
               })}
             </div>
-          </div>
+          </li>
+        ))}
+      </ul>
+      {!visibleMembers.length && <p className="p-4 text-sm text-slate-600">No members match your search.</p>}
+      <footer className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-slate-200 bg-white p-4">
+        <div className="text-sm">
+          {error && <p role="alert" className="text-rose-700">{error}</p>}
+          {notice && <p role="status" className="text-emerald-700">{notice}</p>}
+          {!error && !notice && <p className="text-slate-600">{Object.keys(changes).length} unsaved changes</p>}
         </div>
-
-        {/* RIGHT COLUMN: Training Groups & Tournament Preparation */}
-        <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
-            <h3 className="font-extrabold text-base text-slate-900">Assigned Training Groups</h3>
-
-            <div className="space-y-3">
-              {trainingGroups.map(tg => (
-                <div key={tg.id} className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-slate-900">{tg.name}</span>
-                    <span className="text-[10px] font-bold text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded">
-                      Cap: {tg.capacity}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-slate-500 block">{tg.scheduleDescription}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Tournament Qualified Athletes */}
-          <div className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-3xl p-6 shadow-md space-y-3">
-            <div className="flex items-center space-x-2 text-sky-300 font-extrabold text-xs uppercase tracking-wider">
-              <Trophy size={14} />
-              <span>Championship Squad</span>
-            </div>
-            <h4 className="font-black text-lg">Upcoming KarateTech Tournament</h4>
-            <p className="text-xs text-slate-300">
-              Kelab Senshi Open 2026. 2 athletes registered in draft roster with weigh-in qualifications verified.
-            </p>
-          </div>
-        </div>
-      </div>
+        <button type="button" disabled={saving || !Object.keys(changes).length} onClick={save}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-sky-700 px-4 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50">
+          <Save size={16} /> {saving ? 'Saving…' : 'Save attendance'}
+        </button>
+      </footer>
     </div>
   );
 }

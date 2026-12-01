@@ -272,25 +272,6 @@ export default function Member360({ member, onBack }: Member360Props) {
                 </ul>
               </div>
 
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900 mb-3">Recent Activity</h3>
-                <div className="space-y-2 text-xs">
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold text-slate-900 block">Class Attendance Recorded</span>
-                      <span className="text-[11px] text-slate-500">Elite Kumite Squad • Present</span>
-                    </div>
-                    <span className="text-[10px] text-slate-400">March 2, 2026</span>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold text-slate-900 block">Payment Received (INV-2026-0001)</span>
-                      <span className="text-[11px] text-emerald-600 font-semibold">MYR 200.00 via DuitNow QR</span>
-                    </div>
-                    <span className="text-[10px] text-slate-400">March 1, 2026</span>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
         )}
