@@ -1,3 +1,4 @@
+import { athleteDiscipline, nonActiveMessage } from './athlete-discipline';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { toKarateTechPayload, KarateTechSyncService } from './karatetech-sync';
@@ -65,6 +66,9 @@ export async function sourceMembers(context: Awaited<ReturnType<typeof syncConte
 }
 
 export function sourcePayload(profile: any, context: Awaited<ReturnType<typeof syncContext>>, details: Record<string, unknown> = {}) {
+  if (athleteDiscipline(profile) === 'Non-Active') {
+    throw new IntegrationError(nonActiveMessage([profile.full_name || 'Unnamed athlete']), 422);
+  }
   // Only identity/measurement/discipline details may be supplied; source IDs and club ownership stay server-controlled.
   const allowed = ['gender','dob','passport_ic','weight','height','nationality_code','discipline','isKumite','isKata'];
   const supplied = Object.fromEntries(allowed.filter(k => details[k] != null && details[k] !== '').map(k => [k, details[k]]));
