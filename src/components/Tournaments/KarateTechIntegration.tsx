@@ -17,6 +17,7 @@ import {
   Send,
   RefreshCw,
 } from 'lucide-react';
+import type { BulkSyncResult } from '@/lib/integrations/karatetech-sync';
 import { readRegistrationJson } from '@/lib/integrations/registration-response';
 
 interface KarateTechIntegrationProps {
@@ -155,23 +156,33 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
       });
       const result = await readRegistrationJson(response, 'SCMS');
       if (!response.ok || result.success !== true || !result.data) throw new Error(result.error || result.message || 'Athlete transfer was not confirmed.');
-      const data = result.data;
+      const data: BulkSyncResult = result.data;
+      if (data.total !== selectedAthleteIds.length || data.created + data.updated + data.already_synced + data.failed !== data.total) {
+        throw new Error('KarateTech did not account for every selected athlete. Please check the transfer status before retrying.');
+      }
+      const athleteName = (id: string) => clubAthletes.find(athlete => athlete.id === id)?.fullName || 'Athlete';
+      const confirmed = data.total - data.failed;
+      const summary = [
+        `KarateTech confirmed ${confirmed} of ${data.total} SCMS profiles across ${data.distinctParticipants} distinct participant records (${data.created} created, ${data.updated} update confirmations).`,
+      ];
+      if (data.sharedParticipantGroups.length) {
+        const groups = data.sharedParticipantGroups.map(ids => ids.map(athleteName).join(' / '));
+        summary.push(`These profiles share KarateTech records. Ask an admin to review their IC/passport details. ${groups.join('; ')}.`);
+      }
       if (data.failed > 0) {
-        const failedIds = data.failures.map((failure: any) => failure.scms_member_id);
-        setSelectedAthleteIds(failedIds);
-        setSubmissionStatus(`${data.created + data.updated} transferred; ${data.failed} failed. ${data.failures.map((failure: any) => {
-          const name = clubAthletes.find(athlete => athlete.id === failure.scms_member_id)?.fullName || 'Athlete';
-          return name + ': ' + failure.reason;
-        }).join(' ')}`);
-        return;
+        setSelectedAthleteIds(data.failures.map(failure => failure.scms_member_id));
+        summary.push(`${data.failed} failed. ${data.failures.map(failure => `${athleteName(failure.scms_member_id)}: ${failure.reason}`).join(' ')}`);
+      } else {
+        setDrafts(prev => [{ id: crypto.randomUUID(), tournamentName: 'KarateTech athlete profiles', status: 'TRANSFERRED' }, ...prev]);
+        setSelectedAthleteIds([]);
       }
-      if (data.total !== selectedAthleteIds.length || data.created + data.updated + data.already_synced !== data.total) {
-        throw new Error('KarateTech did not confirm every selected athlete. Please check the transfer status before retrying.');
+      if (confirmed > 0) {
+        summary.push('Open Participants in the KarateTech intake tournament to review the records and category matches.');
       }
-      setDrafts(prev => [{ id: crypto.randomUUID(), tournamentName: 'KarateTech athlete profiles', status: 'TRANSFERRED' }, ...prev]);
-      setSelectedAthleteIds([]);
-      setSubmissionStatus(`Success: ${data.total} athlete profile(s) received by KarateTech. Open KarateTech Participants to review category matches.` +
-        (temporaryCount ? ` ${temporaryCount} selected athlete(s) had no IC/passport in SCMS. Club admin: update their member profiles with the real IC/passport and resend.` : ''));
+      if (temporaryCount) {
+        summary.push(`${temporaryCount} selected athlete(s) had no IC/passport in SCMS. Club admin: update their profiles with the real IC/passport and resend.`);
+      }
+      setSubmissionStatus(summary.join(' '));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Transfer failed. Your selection is unchanged.';
       setSubmissionStatus(message);

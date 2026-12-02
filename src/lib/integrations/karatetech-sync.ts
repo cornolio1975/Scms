@@ -80,6 +80,8 @@ export interface BulkSyncResult {
   failed: number;
   failures: Array<{ scms_member_id: string; reason: string }>;
   mappings?: Record<string, string>;
+  distinctParticipants: number;
+  sharedParticipantGroups: string[][];
 }
 
 /**
@@ -387,6 +389,7 @@ export class KarateTechApiClient {
     const results = Array.isArray(data.results) ? data.results : [];
     const failures: Array<{ scms_member_id: string; reason: string }> = [];
     const mappings: Record<string, string> = {};
+    const sourceIdsByDestination = new Map<string, string[]>();
     let created = 0;
     let updated = 0;
     for (const participant of normalizedList) {
@@ -397,10 +400,18 @@ export class KarateTechApiClient {
         failures.push({ scms_member_id: participant.scms_participant_id, reason: result?.error || 'KarateTech did not confirm this athlete transfer.' });
       } else {
         mappings[participant.scms_participant_id] = id;
+        const sourceIds = sourceIdsByDestination.get(id) ?? [];
+        sourceIds.push(participant.scms_participant_id);
+        sourceIdsByDestination.set(id, sourceIds);
         if (result.status === 'CREATED') created++; else updated++;
       }
     }
-    return { total: normalizedList.length, created, updated, already_synced: 0, failed: failures.length, failures, mappings };
+    return {
+      total: normalizedList.length, created, updated, already_synced: 0,
+      failed: failures.length, failures, mappings,
+      distinctParticipants: sourceIdsByDestination.size,
+      sharedParticipantGroups: [...sourceIdsByDestination.values()].filter(ids => ids.length > 1),
+    };
 
   }
 }
