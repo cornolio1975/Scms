@@ -1,6 +1,7 @@
 'use client';
-import { athleteDiscipline, disciplineFlags, nonActiveMessage } from '@/lib/integrations/athlete-discipline';
+import { athleteDiscipline, disciplineFlags, nonActiveMessage, type AthleteDiscipline } from '@/lib/integrations/athlete-discipline';
 
+import { athleteDocument } from '@/lib/integrations/athlete-identity';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -37,7 +38,7 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
   const [athleteLoadError, setAthleteLoadError] = useState('');
 
   const [clubAthletes, setClubAthletes] = useState<any[]>([]);
-  const [athleteDisciplines, setAthleteDisciplines] = useState<Record<string, string>>({});
+  const [athleteDisciplines, setAthleteDisciplines] = useState<Record<string, AthleteDiscipline>>({});
   const [drafts, setDrafts] = useState<{ id: string; tournamentName: string; status: string }[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -60,6 +61,7 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
       if (clubId) {
         try {
           setAthleteLoadError('');
+          setAthleteDisciplines({});
           if (clubId.startsWith('Scms-')) {
             const { store } = await import('@/lib/store');
             const athletes = store.getMembers(clubId, branchId === '__ALL__' ? undefined : branchId)
@@ -75,10 +77,6 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
           if (!response.ok || result.success !== true) throw new Error(result.message || result.error || 'Unable to load club athletes.');
           const loaded = (result.members || []).map((member: any) => ({ ...member, fullName: member.full_name }));
           setClubAthletes(loaded);
-          setAthleteDisciplines(Object.fromEntries(loaded.map((m: any) => {
-            const d = athleteDiscipline(m);
-            return [m.id, d === 'Non-Active' ? 'Both (Kata & Kumite)' : d];
-          })));
         } catch (error) {
           setClubAthletes([]);
           setAthleteLoadError(error instanceof Error ? error.message : 'Unable to load athletes.');
@@ -99,8 +97,7 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
 
   const handleToggleAthlete = (athleteId: string) => {
     const athlete = clubAthletes.find(a => a.id === athleteId);
-    const chosenDiscipline = athleteDisciplines[athleteId] || (athlete ? athleteDiscipline(athlete) : 'Both (Kata & Kumite)');
-    if (!selectedAthleteIds.includes(athleteId) && athlete && chosenDiscipline === 'Non-Active') {
+    if (!selectedAthleteIds.includes(athleteId) && athlete && athleteDiscipline(athlete) === 'Non-Active') {
       window.alert(nonActiveMessage([athlete.fullName || athlete.full_name || 'Unnamed athlete']));
       return;
     }
@@ -114,11 +111,16 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
     try {
       const local = clubId.startsWith('Scms-');
       const endpoint = local ? '/api/integration/karatetech/participants/import' : '/api/integration/karatetech/participants/batch';
+      const inactive = clubAthletes.filter(athlete => selectedAthleteIds.includes(athlete.id) && athleteDiscipline(athlete) === 'Non-Active');
+      if (inactive.length) throw new Error(nonActiveMessage(inactive.map(athlete => athlete.fullName)));
+      const temporaryCount = clubAthletes.filter(athlete =>
+        selectedAthleteIds.includes(athlete.id) && !athleteDocument(athlete.passport_ic || athlete.icPassport)
+      ).length;
       const detailsByMemberId = Object.fromEntries(
         selectedAthleteIds.map(id => {
           const ath = clubAthletes.find(a => a.id === id);
-          const disc = (athleteDisciplines[id] || (ath ? athleteDiscipline(ath) : 'Both (Kata & Kumite)')) as any;
-          return [id, { discipline: disc, ...disciplineFlags(disc) }];
+          const disc = athleteDisciplines[id] ?? (ath ? athleteDiscipline(ath) : undefined) ?? 'Both';
+          return [id, disciplineFlags(disc)];
         })
       );
       let requestBody: any = { clubId, memberIds: selectedAthleteIds, detailsByMemberId };
@@ -131,8 +133,9 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
           participants: selectedAthleteIds.map(id => {
             const athlete = store.getMemberById(id);
             if (!athlete || athlete.clubId !== clubId) throw new Error('A saved athlete is no longer in this club. Reopen the athlete list.');
-            const disc = (athleteDisciplines[id] || athleteDiscipline(athlete)) as any;
-            if (disc === 'Non-Active') throw new Error(nonActiveMessage([athlete.fullName]));
+            const savedDiscipline = athleteDiscipline(athlete);
+            const disc = athleteDisciplines[id] ?? savedDiscipline ?? 'Both';
+            if (savedDiscipline === 'Non-Active') throw new Error(nonActiveMessage([athlete.fullName]));
             return {
               id: athlete.id, clubId, fullName: athlete.fullName, gender: athlete.gender, dob: athlete.dob,
               icPassport: athlete.icPassport, email: athlete.email, phone: athlete.phone,
@@ -167,7 +170,8 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
       }
       setDrafts(prev => [{ id: crypto.randomUUID(), tournamentName: 'KarateTech athlete profiles', status: 'TRANSFERRED' }, ...prev]);
       setSelectedAthleteIds([]);
-      setSubmissionStatus(`Success: ${data.total} athlete profile(s) received by KarateTech. Assign tournament categories in KarateTech.`);
+      setSubmissionStatus(`Success: ${data.total} athlete profile(s) received by KarateTech. Open KarateTech Participants to review category matches.` +
+        (temporaryCount ? ` ${temporaryCount} selected athlete(s) had no IC/passport in SCMS. Club admin: update their member profiles with the real IC/passport and resend.` : ''));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Transfer failed. Your selection is unchanged.';
       setSubmissionStatus(message);
@@ -370,22 +374,29 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
                       aria-label="Set discipline for all athletes"
                       defaultValue=""
                       onChange={e => {
-                        const val = e.target.value;
-                        if (!val) return;
-                        setAthleteDisciplines(Object.fromEntries(clubAthletes.map(a => [a.id, val])));
+                        const value = e.target.value;
+                        if (value !== 'Both' && value !== 'Kumite' && value !== 'Kata') return;
+                        setAthleteDisciplines(Object.fromEntries(clubAthletes
+                          .filter(athlete => athleteDiscipline(athlete) !== 'Non-Active')
+                          .map(athlete => [athlete.id, value])));
                       }}
                       className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
                     >
                       <option value="">Set All Discipline…</option>
                       <option value="Kumite">All: Kumite</option>
                       <option value="Kata">All: Kata</option>
-                      <option value="Both (Kata & Kumite)">All: Both (Kata &amp; Kumite)</option>
+                      <option value="Both">All: Both (Kata &amp; Kumite)</option>
                     </select>
                     <button
                       type="button"
                       onClick={() => {
                         if (selectedAthleteIds.length > 0) setSelectedAthleteIds([]);
-                        else setSelectedAthleteIds(clubAthletes.slice(0, 100).map(a => a.id));
+                        else {
+                          const eligible = clubAthletes.filter(athlete => athleteDiscipline(athlete) !== 'Non-Active');
+                          const inactive = clubAthletes.filter(athlete => athleteDiscipline(athlete) === 'Non-Active');
+                          if (inactive.length) window.alert(nonActiveMessage(inactive.map(athlete => athlete.fullName)));
+                          setSelectedAthleteIds(eligible.slice(0, 100).map(athlete => athlete.id));
+                        }
                       }}
                       className="text-[11px] font-bold text-[#0284C7] hover:underline"
                     >
@@ -398,7 +409,8 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
                 {!clubAthletes.length && <p className="text-sm text-slate-500">No athletes available. Check your club selection and athlete profiles.</p>}
                 {clubAthletes.map(ath => {
                   const isSelected = selectedAthleteIds.includes(ath.id);
-                  const discValue = athleteDisciplines[ath.id] || athleteDiscipline(ath);
+                  const savedDiscipline = athleteDiscipline(ath);
+                  const discValue = athleteDisciplines[ath.id] ?? savedDiscipline ?? 'Both';
                   return (
                     <div key={ath.id} className={`p-3 rounded-2xl border text-xs space-y-2 ${isSelected ? 'bg-sky-50/60 border-[#0284C7]' : 'bg-slate-50 border-slate-200'}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -408,16 +420,25 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
                         </label>
                         <select
                           aria-label={`Discipline for ${ath.fullName}`}
-                          disabled={isSubmitting}
-                          value={discValue === 'Non-Active' ? 'Both (Kata & Kumite)' : discValue}
-                          onChange={e => setAthleteDisciplines(prev => ({ ...prev, [ath.id]: e.target.value }))}
+                          disabled={isSubmitting || savedDiscipline === 'Non-Active'}
+                          value={discValue}
+                          onChange={e => {
+                            const value = e.target.value;
+                            if (value === 'Both' || value === 'Kumite' || value === 'Kata') {
+                              setAthleteDisciplines(prev => ({ ...prev, [ath.id]: value }));
+                            }
+                          }}
                           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800"
                         >
+                          {savedDiscipline === 'Non-Active' && <option value="Non-Active">Non-Active</option>}
                           <option value="Kumite">Kumite</option>
                           <option value="Kata">Kata</option>
-                          <option value="Both (Kata & Kumite)">Both (Kata &amp; Kumite)</option>
+                          <option value="Both">Both (Kata &amp; Kumite)</option>
                         </select>
                       </div>
+                      {!athleteDocument(ath.passport_ic || ath.icPassport) && (
+                        <p className="text-amber-800">Temporary ID on transfer. Club admin: add the real IC/passport in Members and resend.</p>
+                      )}
                     </div>
                   );
                 })}

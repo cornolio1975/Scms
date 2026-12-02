@@ -30,3 +30,10 @@ describe('discipline transfer contract', () => {
     expect(toKarateTechPayload(member).isKumite).toBeUndefined();
   });
 });
+
+it.each(['', 'N/A', 'TMP-example-branch'])('requests a temporary transfer ID for %j', passport_ic => {
+  const payload = toKarateTechPayload({ ...member, passport_ic, icPassport: '' });
+  expect(payload).toMatchObject({ passport_ic: '', temporary_id_requested: true });
+  expect(toKarateTechPayload(payload)).toEqual(payload);
+  expect(() => KarateTechSyncService.validatePayload(payload)).not.toThrow();
+});
