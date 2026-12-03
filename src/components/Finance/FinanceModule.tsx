@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { MessageCircle, Printer, Receipt } from 'lucide-react';
 import { loadFeeCollections, saveFeeCollection } from '@/app/actions/club-operations';
+import PaymentReports from './PaymentReports';
 import { useAuth } from '@/context/AuthContext';
 import { collectionDate, invoiceNumber, money, paymentMethods, whatsappNumber } from '@/lib/club-operations';
 import type { Collection, PaymentMethod } from '@/lib/club-operations';
@@ -22,6 +23,7 @@ const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-
 
 export default function FinanceModule({ clubId, branchId }: FinanceModuleProps) {
   const { activeClub, activeBranch } = useAuth();
+  const [tab, setTab] = useState<'payments' | 'reports'>('payments');
   const resolvedClubId = clubId || activeClub?.id;
   const resolvedBranchId = branchId === '__ALL__' ? undefined : branchId || activeBranch?.id;
 
@@ -31,11 +33,27 @@ export default function FinanceModule({ clubId, branchId }: FinanceModuleProps) 
         <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-950">
           <Receipt size={23} className="text-sky-700" /> Fee & Payment Collection
         </h1>
-        <p className="mt-1 text-sm text-slate-600">Record member payments and share paid invoices.</p>
+        <div role="group" aria-label="Fee and payment views" className="mt-4 flex flex-wrap gap-2">
+          {(['payments', 'reports'] as const).map(view => (
+            <button key={view} type="button" aria-pressed={tab === view} onClick={() => setTab(view)}
+              className={`min-h-11 rounded-lg border px-4 text-sm font-semibold ${tab === view
+                ? 'border-sky-700 bg-sky-700 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
+              {view === 'payments' ? 'Payments' : 'Payment Reports'}
+            </button>
+          ))}
+        </div>
       </header>
       {resolvedClubId ? (
-        <Collections key={JSON.stringify([resolvedClubId, resolvedBranchId])}
-          clubId={resolvedClubId} branchId={resolvedBranchId} />
+        <>
+          <div hidden={tab !== 'payments'}>
+            <Collections key={JSON.stringify([resolvedClubId, resolvedBranchId])}
+              clubId={resolvedClubId} branchId={resolvedBranchId} />
+          </div>
+          {tab === 'reports' && (
+            <PaymentReports key={JSON.stringify([resolvedClubId, resolvedBranchId])}
+              clubId={resolvedClubId} branchId={resolvedBranchId} />
+          )}
+        </>
       ) : <p className="text-sm text-slate-600">Select a club to view payments.</p>}
     </section>
   );
