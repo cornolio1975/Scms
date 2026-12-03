@@ -2,8 +2,8 @@
 
 import { createClient } from '@/utils/supabase/server';
 import { getServiceAdminClient, resolveAuthorizedScope, ScopeAuthorizationError } from '@/lib/server/athlete-data-scope';
-import { attendanceStatuses, malaysiaDate, paymentMethods } from '@/lib/club-operations';
-import type { Collection, PaymentMethod } from '@/lib/club-operations';
+import { attendanceDateRange, attendanceStatuses, malaysiaDate, paymentMethods, whatsappNumber } from '@/lib/club-operations';
+import type { AttendancePeriod, AttendanceTimestamps, Collection, PaymentMethod } from '@/lib/club-operations';
 import type { AttendanceStatus } from '@/types';
 
 type Scope = { clubId: string; branchId?: string };
@@ -36,7 +36,11 @@ async function authorize(input: Scope, purpose: Purpose) {
   });
   const clubId = scope.targetClub.id;
   const branchId = scope.targetBranch?.id;
-  return { admin, userId: user.id, clubId, branchId, clubName: scope.targetClub.displayName || scope.targetClub.name };
+  return {
+    admin, userId: user.id, clubId, branchId,
+    clubName: scope.targetClub.displayName || scope.targetClub.name,
+    canSendWarning: scope.isClubAdmin || scope.isBranchManagerOnly,
+  };
 }
 
 type Authorized = Awaited<ReturnType<typeof authorize>>;
@@ -81,6 +85,7 @@ export async function loadDailyAttendance(input: Scope, date: string): Promise<F
   branchName: string;
   members: RosterMember[];
   marks: Record<string, AttendanceStatus>;
+  timestamps: Record<string, AttendanceTimestamps>;
 }> {
   if (!validDate(date)) return { error: 'Select a valid attendance date.' };
   try {
@@ -89,6 +94,7 @@ export async function loadDailyAttendance(input: Scope, date: string): Promise<F
       listMembers(scope, 'attendance') as Promise<RosterMember[]>,
       scope.admin.from('club_branches').select('id, name').eq('club_id', scope.clubId),
     ]);
+    if (branchesRes.error) throw branchesRes.error;
     const branchNameMap = new Map((branchesRes.data || []).map((b: any) => [b.id, b.name]));
     members.forEach(m => {
       m.branch_name = m.branch_id ? (branchNameMap.get(m.branch_id) || null) : null;
@@ -96,17 +102,21 @@ export async function loadDailyAttendance(input: Scope, date: string): Promise<F
     const branchName = scope.branchId ? (branchNameMap.get(scope.branchId) || 'Assigned Dojo') : 'All Club Dojos';
     const memberBranches = new Map(members.map(member => [member.id, member.branch_id]));
     const marks: Record<string, AttendanceStatus> = {};
+    const timestamps: Record<string, AttendanceTimestamps> = {};
     const size = 500;
     for (let offset = 0;; offset += size) {
       let query = scope.admin.from('scms_daily_attendance')
-        .select('member_id, branch_id, status').eq('club_id', scope.clubId).eq('attendance_date', date);
+        .select('member_id, branch_id, status, checked_in_at, checked_out_at')
+        .eq('club_id', scope.clubId).eq('attendance_date', date);
       if (scope.branchId) query = query.eq('branch_id', scope.branchId);
       const { data, error } = await query.order('member_id').order('branch_id').range(offset, offset + size - 1);
       if (error) throw error;
       for (const row of data) {
-        if (memberBranches.get(row.member_id) === row.branch_id) marks[row.member_id] = row.status;
+        if (memberBranches.get(row.member_id) !== row.branch_id) continue;
+        marks[row.member_id] = row.status;
+        timestamps[row.member_id] = { checkedInAt: row.checked_in_at, checkedOutAt: row.checked_out_at };
       }
-      if (data.length < size) return { clubName: scope.clubName, branchName, members, marks };
+      if (data.length < size) return { clubName: scope.clubName, branchName, members, marks, timestamps };
     }
   } catch (error) {
     return issue(error, 'Unable to load attendance. Please try again.');
@@ -208,5 +218,101 @@ export async function saveFeeCollection(input: Scope, payment: {
     return { collection: collection as Collection };
   } catch (error) {
     return issue(error, 'Could not confirm the payment. Retry this form to check the same submission.');
+  }
+}
+
+type AbsenceWarning = {
+  id: string;
+  full_name: string;
+  member_no: string;
+  guardian_phone: string | null;
+  phone: string | null;
+  absence_days: number;
+};
+
+type ReportRow = {
+  member_id: string;
+  branch_id: string | null;
+  attendance_date: string;
+  status: AttendanceStatus;
+  checked_in_at: string | null;
+  checked_out_at: string | null;
+  name: string;
+  number: string;
+  branchName: string;
+};
+
+type AttendanceReport = {
+  start: string;
+  end: string;
+  totals: { present: number; late: number; absent: number; excused: number };
+  canSendWarning: boolean;
+  warnings: Array<{ id: string; name: string; number: string; days: number; whatsappUrl: string | null }>;
+  rows: ReportRow[];
+  hasMore: boolean;
+};
+
+export async function loadAttendanceReport(
+  input: Scope, period: AttendancePeriod, selectedDate: string, threshold: number, page: number,
+): Promise<Failure | AttendanceReport> {
+  const dates = attendanceDateRange(period, selectedDate);
+  if (!dates || !Number.isInteger(threshold) || threshold < 2 || threshold > 365 ||
+    !Number.isInteger(page) || page < 0 || page > 20000) return { error: 'Select a valid report period and absence threshold.' };
+
+  try {
+    const scope = await authorize(input, 'attendance');
+    const size = 50;
+    let query = scope.admin.from('scms_daily_attendance')
+      .select('member_id,branch_id,attendance_date,status,checked_in_at,checked_out_at')
+      .eq('club_id', scope.clubId).gte('attendance_date', dates.start).lte('attendance_date', dates.end);
+    if (scope.branchId) query = query.eq('branch_id', scope.branchId);
+
+    const [summary, records, branches] = await Promise.all([
+      scope.admin.rpc('scms_attendance_report_summary', {
+        p_club_id: scope.clubId, p_branch_id: scope.branchId ?? null,
+        p_start: dates.start, p_end: dates.end, p_threshold: threshold,
+      }),
+      query.order('attendance_date', { ascending: false }).order('member_id').order('branch_id')
+        .range(page * size, (page + 1) * size),
+      scope.admin.from('club_branches').select('id,name').eq('club_id', scope.clubId),
+    ]);
+    if (summary.error) throw summary.error;
+    if (records.error) throw records.error;
+    if (branches.error) throw branches.error;
+
+    const marks = records.data.slice(0, size);
+    const memberIds = [...new Set(marks.map(mark => mark.member_id))];
+    const names = new Map<string, { full_name: string; member_no: string }>();
+    if (memberIds.length) {
+      const { data, error } = await scope.admin.from('members').select('id,full_name,member_no')
+        .eq('club_id', scope.clubId).in('id', memberIds);
+      if (error) throw error;
+      for (const member of data) names.set(member.id, member);
+    }
+    const branchNames = new Map(branches.data.map(branch => [branch.id, branch.name]));
+    const warnings = (summary.data.warnings as AbsenceWarning[]).map(member => {
+      const number = scope.canSendWarning
+        ? whatsappNumber(member.guardian_phone || '') || whatsappNumber(member.phone || '')
+        : '';
+      const message = `Hello, this is an attendance reminder from ${scope.clubName}. Our records show ${member.full_name} was marked absent on ${member.absence_days} days from ${dates.start} to ${dates.end}. Please contact your coach to discuss attendance or correct any record. Thank you.`;
+      return {
+        id: member.id, name: member.full_name, number: member.member_no, days: member.absence_days,
+        whatsappUrl: number ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : null,
+      };
+    });
+
+    return {
+      ...dates, totals: summary.data.totals, warnings, canSendWarning: scope.canSendWarning,
+      rows: marks.map(mark => {
+        const member = names.get(mark.member_id);
+        return {
+          ...mark, name: member?.full_name || 'Former member', number: member?.member_no || '',
+          branchName: branchNames.get(mark.branch_id) || 'Club roster',
+        };
+      }),
+      hasMore: records.data.length > size,
+    };
+  } catch (error) {
+    return issue(error, 'Unable to load the attendance report. Try again.');
   }
 }

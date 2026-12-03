@@ -41,3 +41,34 @@ export const invoiceNumber = (collection: Collection) =>
   `INV-${String(collection.document_no).padStart(6, '0')}`;
 
 export const clubOperationUuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+export const attendancePeriods = ['Daily', 'Weekly', 'Monthly', 'Yearly'] as const;
+export type AttendancePeriod = typeof attendancePeriods[number];
+
+export function attendanceDateRange(period: AttendancePeriod, selectedDate: string) {
+  if (!attendancePeriods.includes(period) || !/^\d{4}-\d{2}-\d{2}$/.test(selectedDate) ||
+      selectedDate < '0001-01-01' || selectedDate > malaysiaDate()) return null;
+  const date = new Date(`${selectedDate}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== selectedDate) return null;
+
+  const start = new Date(date);
+  const end = new Date(date);
+  if (period === 'Weekly') {
+    const daysSinceMonday = (date.getUTCDay() + 6) % 7;
+    start.setUTCDate(date.getUTCDate() - daysSinceMonday);
+    end.setUTCDate(date.getUTCDate() + 6 - daysSinceMonday);
+  } else if (period === 'Monthly') {
+    start.setUTCDate(1);
+    end.setUTCMonth(date.getUTCMonth() + 1, 0);
+  } else if (period === 'Yearly') {
+    start.setUTCMonth(0, 1);
+    end.setUTCMonth(11, 31);
+  }
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+}
+
+export type AttendanceTimestamps = { checkedInAt: string | null; checkedOutAt: string | null };
+
+export const attendanceTime = (timestamp: string) => new Intl.DateTimeFormat('en-MY', {
+  timeStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur',
+}).format(new Date(timestamp));

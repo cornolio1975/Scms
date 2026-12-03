@@ -4,13 +4,16 @@ import { useEffect, useState } from 'react';
 import { Award, CalendarCheck2, GitBranch, Save, Users } from 'lucide-react';
 import { loadDailyAttendance, saveDailyAttendance } from '@/app/actions/club-operations';
 import AttendanceQr from './AttendanceQr';
+import AttendanceReports from './AttendanceReports';
 import { useAuth } from '@/context/AuthContext';
-import { attendanceStatuses, malaysiaDate } from '@/lib/club-operations';
+import { attendanceStatuses, attendanceTime, malaysiaDate } from '@/lib/club-operations';
 import type { AttendanceStatus } from '@/types';
+import type { AttendanceTimestamps } from '@/lib/club-operations';
 
 interface CoachConsoleProps {
   clubId?: string;
   branchId?: string;
+  initialTab?: 'attendance' | 'reports';
 }
 
 type Member = {
@@ -29,12 +32,12 @@ const statusStyles = {
   Excused: 'border-sky-200 bg-sky-50 text-sky-800',
 };
 
-export default function CoachConsole({ clubId, branchId }: CoachConsoleProps) {
+export default function CoachConsole({ clubId, branchId, initialTab = 'attendance' }: CoachConsoleProps) {
   const { activeClub, activeBranch } = useAuth();
   const resolvedClubId = clubId || activeClub?.id;
   const resolvedBranchId = branchId === '__ALL__' ? undefined : branchId || activeBranch?.id;
   const [date, setDate] = useState(malaysiaDate);
-  const [consoleTab, setConsoleTab] = useState<'attendance' | 'athletes'>('attendance');
+  const [consoleTab, setConsoleTab] = useState<'attendance' | 'athletes' | 'reports'>(initialTab);
 
   return (
     <section className="space-y-5 pb-10">
@@ -49,7 +52,7 @@ export default function CoachConsole({ clubId, branchId }: CoachConsoleProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <div className="flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
             <button
               type="button"
               onClick={() => setConsoleTab('attendance')}
@@ -70,17 +73,24 @@ export default function CoachConsole({ clubId, branchId }: CoachConsoleProps) {
               <Users size={14} />
               <span>Athletes &amp; Progression</span>
             </button>
+            <button type="button" onClick={() => setConsoleTab('reports')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${consoleTab === 'reports' ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>
+              Attendance reports
+            </button>
           </div>
 
-          <label className="grid gap-1 text-xs font-semibold text-slate-700">
+          {consoleTab === 'attendance' && <label className="grid gap-1 text-xs font-semibold text-slate-700">
             Attendance date
             <input type="date" value={date} max={malaysiaDate()} required
               onChange={event => setDate(event.target.value)}
               className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900" />
-          </label>
+          </label>}
         </div>
       </header>
-      {resolvedClubId && date ? (
+      {resolvedClubId && consoleTab === 'reports' ? (
+        <AttendanceReports key={JSON.stringify([resolvedClubId, resolvedBranchId])}
+          clubId={resolvedClubId} branchId={resolvedBranchId} />
+      ) : consoleTab !== 'reports' && resolvedClubId && date ? (
         <DailyRoster
           key={JSON.stringify([resolvedClubId, resolvedBranchId, date])}
           clubId={resolvedClubId}
@@ -107,6 +117,7 @@ function DailyRoster({
   const [members, setMembers] = useState<Member[]>([]);
   const [scopeLabel, setScopeLabel] = useState<string>('');
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
+  const [timestamps, setTimestamps] = useState<Record<string, AttendanceTimestamps>>({});
   const [changes, setChanges] = useState<Record<string, AttendanceStatus>>({});
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -124,6 +135,7 @@ function DailyRoster({
         if ('members' in result) {
           setMembers(result.members);
           setMarks(result.marks);
+          setTimestamps(result.timestamps);
           setScopeLabel(`${result.clubName} • ${result.branchName}`);
         } else setError(result.error);
       } catch {
@@ -155,14 +167,24 @@ function DailyRoster({
   }
 
   if (loading) return <p role="status" className="text-sm text-slate-600">Loading roster…</p>;
-  if (!members.length) return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm">
-      <p role={error ? 'alert' : undefined}>{error || 'There are no active members in this roster.'}</p>
-      {error && <button type="button" className="mt-3 font-semibold text-sky-700" onClick={() => {
+  const qr = activeTab === 'attendance' && !error && (
+    <AttendanceQr clubId={clubId} branchId={branchId} scopeLabel={scopeLabel}
+      onRefresh={() => {
         setError('');
-        setLoading(true);
         setAttempt(value => value + 1);
-      }}>Try again</button>}
+      }} />
+  );
+  if (!members.length) return (
+    <div className="space-y-4">
+      {qr}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm">
+        <p role={error ? 'alert' : undefined}>{error || 'There are no active members in this roster.'}</p>
+        {error && <button type="button" className="mt-3 font-semibold text-sky-700" onClick={() => {
+          setError('');
+          setLoading(true);
+          setAttempt(value => value + 1);
+        }}>Try again</button>}
+      </div>
     </div>
   );
 
@@ -180,13 +202,7 @@ function DailyRoster({
 
   return (
     <div className="space-y-4">
-      {activeTab === 'attendance' && date === malaysiaDate() && (
-        <AttendanceQr clubId={clubId} branchId={branchId} date={date} scopeLabel={scopeLabel}
-          onRefresh={() => {
-            setError('');
-            setAttempt(value => value + 1);
-          }} />
-      )}
+      {qr}
       {/* Live Summary KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
@@ -227,10 +243,17 @@ function DailyRoster({
               {visibleMembers.map(member => {
                 const belt = member.sport_data?.beltRank;
                 const discipline = member.sport_data?.preferredDiscipline;
+                const times = timestamps[member.id];
                 return (
                   <li key={member.id} className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between">
                     <div className="min-w-0">
                       <p className="break-words font-semibold text-slate-900">{member.full_name}</p>
+                      {times?.checkedInAt && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          In {attendanceTime(times.checkedInAt)}
+                          {times.checkedOutAt && ` · Out ${attendanceTime(times.checkedOutAt)}`} MYT
+                        </p>
+                      )}
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                         <span>{member.member_no || 'Member'}</span>
                         {member.branch_name && (

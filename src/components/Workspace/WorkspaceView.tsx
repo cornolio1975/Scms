@@ -199,9 +199,10 @@ export default function WorkspaceView({
               currentModule === 'sessions' ||
               currentModule === 'attendance-reports') && (
               <CoachConsole
-                key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}-${currentModule}`}
                 clubId={activeClub?.id || clubId}
                 branchId={activeBranch?.id || branchId}
+                initialTab={currentModule === 'attendance-reports' ? 'reports' : 'attendance'}
               />
             )}
 
