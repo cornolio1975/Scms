@@ -22,6 +22,7 @@ import { validateDisplayName } from '@/lib/validation/club';
 import { testKarateTechConnection } from '@/app/actions/karatetech';
 import MembersDirectory from '@/components/Member/MembersDirectory';
 import VolunteerManagementPortal from '@/components/Volunteer/VolunteerManagementPortal';
+import AttendanceWorkspace from '@/components/Coach/AttendanceWorkspace';
 import CoachConsole from '@/components/Coach/CoachConsole';
 import ParentPortal from '@/components/Parent/ParentPortal';
 import FinanceModule from '@/components/Finance/FinanceModule';
@@ -1316,7 +1317,7 @@ export default function ClubDetailsWorkspace({
       )}
 
       {activeTab === 'attendance' && (
-        <CoachConsole
+        <AttendanceWorkspace
           key={`${clubId}-${selectedPortalBranchId}-attendance`}
           clubId={clubId}
           branchId={selectedPortalBranchId}
