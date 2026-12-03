@@ -17,6 +17,7 @@ import DataManagementCenter from '@/components/Member/DataManagementCenter';
 import VolunteerSystem from '@/components/Volunteer/VolunteerSystem';
 import VolunteerManagementPortal from '@/components/Volunteer/VolunteerManagementPortal';
 import ClubNotices from '@/components/Club/ClubNotices';
+import AttendanceWorkspace from '@/components/Coach/AttendanceWorkspace';
 import CoachConsole from '@/components/Coach/CoachConsole';
 import ParentPortal from '@/components/Parent/ParentPortal';
 import ClubManagement from '@/components/Club/ClubManagement';
@@ -193,12 +194,19 @@ export default function WorkspaceView({
                 )
             )}
 
-            {!isSuperAdmin && (currentModule === 'coach-console' ||
-              currentModule === 'attendance' ||
+            {!isSuperAdmin && currentModule === 'coach-console' && (
+              <CoachConsole
+                key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                clubId={activeClub?.id || clubId}
+                branchId={activeBranch?.id || branchId}
+              />
+            )}
+
+            {!isSuperAdmin && (currentModule === 'attendance' ||
               currentModule === 'take-attendance' ||
               currentModule === 'sessions' ||
               currentModule === 'attendance-reports') && (
-              <CoachConsole
+              <AttendanceWorkspace
                 key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}-${currentModule}`}
                 clubId={activeClub?.id || clubId}
                 branchId={activeBranch?.id || branchId}
