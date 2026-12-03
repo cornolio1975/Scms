@@ -7,7 +7,7 @@ import type { AttendancePeriod, AttendanceTimestamps, Collection, PaymentMethod 
 import type { AttendanceStatus } from '@/types';
 
 type Scope = { clubId: string; branchId?: string };
-type Purpose = 'attendance' | 'collection';
+type Purpose = 'attendance' | 'attendance-correction' | 'collection';
 type Failure = { error: string };
 type RosterMember = {
   id: string;
@@ -26,13 +26,17 @@ async function authorize(input: Scope, purpose: Purpose) {
   const client = await createClient();
   const { data: { user } } = await client.auth.getUser();
   if (!user) throw new ScopeAuthorizationError(401, 'UNAUTHENTICATED', 'Please sign in again.');
+  if (purpose === 'attendance-correction' &&
+      (user.app_metadata?.must_change_password || user.user_metadata?.temp_password)) {
+    throw new ScopeAuthorizationError(403, 'FORBIDDEN', 'Update your temporary password first.');
+  }
   const admin = getServiceAdminClient();
   const scope = await resolveAuthorizedScope({
     adminClient: admin,
     userId: user.id,
     clubId: input.clubId,
     branchId: input.branchId,
-    additionalRoles: purpose === 'attendance' ? ['COACH', 'ASSISTANT_COACH', 'STAFF'] : ['FINANCE'],
+    additionalRoles: purpose === 'attendance' ? ['COACH', 'ASSISTANT_COACH', 'STAFF'] : purpose === 'collection' ? ['FINANCE'] : [],
   });
   const clubId = scope.targetClub.id;
   const branchId = scope.targetBranch?.id;
@@ -40,6 +44,7 @@ async function authorize(input: Scope, purpose: Purpose) {
     admin, userId: user.id, clubId, branchId,
     clubName: scope.targetClub.displayName || scope.targetClub.name,
     canSendWarning: scope.isClubAdmin || scope.isBranchManagerOnly,
+    canCorrectAttendance: scope.isClubAdmin || scope.isBranchManagerOnly,
   };
 }
 
@@ -237,6 +242,7 @@ type ReportRow = {
   status: AttendanceStatus;
   checked_in_at: string | null;
   checked_out_at: string | null;
+  updated_at: string;
   name: string;
   number: string;
   branchName: string;
@@ -247,6 +253,7 @@ type AttendanceReport = {
   end: string;
   totals: { present: number; late: number; absent: number; excused: number };
   canSendWarning: boolean;
+  canCorrectAttendance: boolean;
   warnings: Array<{ id: string; name: string; number: string; days: number; whatsappUrl: string | null }>;
   rows: ReportRow[];
   hasMore: boolean;
@@ -263,7 +270,7 @@ export async function loadAttendanceReport(
     const scope = await authorize(input, 'attendance');
     const size = 50;
     let query = scope.admin.from('scms_daily_attendance')
-      .select('member_id,branch_id,attendance_date,status,checked_in_at,checked_out_at')
+      .select('member_id,branch_id,attendance_date,status,checked_in_at,checked_out_at,updated_at')
       .eq('club_id', scope.clubId).gte('attendance_date', dates.start).lte('attendance_date', dates.end);
     if (scope.branchId) query = query.eq('branch_id', scope.branchId);
 
@@ -303,6 +310,7 @@ export async function loadAttendanceReport(
 
     return {
       ...dates, totals: summary.data.totals, warnings, canSendWarning: scope.canSendWarning,
+      canCorrectAttendance: scope.canCorrectAttendance,
       rows: marks.map(mark => {
         const member = names.get(mark.member_id);
         return {
@@ -314,5 +322,68 @@ export async function loadAttendanceReport(
     };
   } catch (error) {
     return issue(error, 'Unable to load the attendance report. Try again.');
+  }
+}
+
+type CorrectionRecord = Pick<ReportRow, 'member_id' | 'branch_id' | 'attendance_date' | 'updated_at'>;
+
+function correctionTime(date: string, time: string) {
+  if (time === '') return null;
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)) return undefined;
+  const value = new Date(`${date}T${time.length === 5 ? `${time}:00` : time}+08:00`);
+  return value.getTime() <= Date.now() ? value.toISOString() : undefined;
+}
+
+export async function correctAttendanceTimestamps(
+  clubId: string, record: CorrectionRecord, changes: { checkIn?: string; checkOut?: string },
+): Promise<{ saved: true } | Failure> {
+  if (!validDate(record.attendance_date) || !uuidPattern.test(record.member_id) ||
+      (record.branch_id !== null && !uuidPattern.test(record.branch_id)) ||
+      !Number.isFinite(Date.parse(record.updated_at)) ||
+      (changes.checkIn !== undefined && typeof changes.checkIn !== 'string') ||
+      (changes.checkOut !== undefined && typeof changes.checkOut !== 'string')) {
+    return { error: 'Select a valid attendance record and times.' };
+  }
+
+  try {
+    const scope = await authorize({ clubId, branchId: record.branch_id ?? undefined }, 'attendance-correction');
+    if (!scope.canCorrectAttendance || (scope.branchId ?? null) !== record.branch_id) {
+      return { error: 'Only an admin or a manager for this dojo can correct this record.' };
+    }
+
+    const { data: mark, error } = await scope.admin.from('scms_daily_attendance')
+      .select('status,checked_in_at,checked_out_at')
+      .eq('club_id', scope.clubId).eq('member_id', record.member_id)
+      .eq('attendance_date', record.attendance_date).eq('updated_at', record.updated_at)
+      .filter('branch_id', record.branch_id === null ? 'is' : 'eq', record.branch_id ?? 'null')
+      .maybeSingle();
+    if (error) throw error;
+    const stale = { error: 'This record changed. Reload the report before correcting it.' };
+    if (!mark) return stale;
+
+    const checkIn = changes.checkIn === undefined ? mark.checked_in_at as string | null
+      : correctionTime(record.attendance_date, changes.checkIn);
+    const checkOut = changes.checkOut === undefined ? mark.checked_out_at as string | null
+      : correctionTime(record.attendance_date, changes.checkOut);
+    if (checkIn === undefined || checkOut === undefined ||
+        (checkOut && (!checkIn || Date.parse(checkOut) < Date.parse(checkIn)))) {
+      return { error: 'Enter times in Malaysia time. Check-out requires a check-in and must be at or after it. Future times are unavailable.' };
+    }
+
+    if (checkIn === mark.checked_in_at && checkOut === mark.checked_out_at) return { saved: true };
+    const { data, error: updateError } = await scope.admin.from('scms_daily_attendance').update({
+      ...(checkIn !== mark.checked_in_at && { checked_in_at: checkIn, checked_in_by: checkIn ? scope.userId : null }),
+      ...(checkOut !== mark.checked_out_at && { checked_out_at: checkOut, checked_out_by: checkOut ? scope.userId : null }),
+      status: checkIn ? (mark.status === 'Late' ? 'Late' : 'Present') : 'Absent',
+      updated_at: new Date(Math.max(Date.now(), Date.parse(record.updated_at) + 1)).toISOString(),
+      recorded_by: scope.userId,
+    }).eq('club_id', scope.clubId).eq('member_id', record.member_id)
+      .eq('attendance_date', record.attendance_date).eq('updated_at', record.updated_at)
+      .filter('branch_id', record.branch_id === null ? 'is' : 'eq', record.branch_id ?? 'null')
+      .select('member_id').maybeSingle();
+    if (updateError) throw updateError;
+    return data ? { saved: true } : stale;
+  } catch (error) {
+    return issue(error, 'Unable to correct attendance. Try again.');
   }
 }
