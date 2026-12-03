@@ -35,6 +35,7 @@ async function photoFile(file: File) {
 }
 
 export default function CheckInForm({ code, canAssist }: { code: string; canAssist: boolean }) {
+  const [closed, setClosed] = useState(false);
   const [digits, setDigits] = useState('');
   const [assisted, setAssisted] = useState(canAssist);
   const [pending, startTransition] = useTransition();
@@ -44,6 +45,8 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
   const [receipt, setReceipt] = useState<Response>();
   const [parentEmail, setParentEmail] = useState('');
   const [profileFeedback, setProfileFeedback] = useState<Response>();
+  const digitInput = useRef<HTMLInputElement>(null);
+  const closedMessage = useRef<HTMLHeadingElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
   const scan = { code, digits, assisted };
@@ -54,14 +57,29 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
     if (hasMatches && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [hasMatches]);
 
-  function closePreview() {
+  useEffect(() => {
+    if (closed) closedMessage.current?.focus();
+  }, [closed]);
+
+  function resetAttendance() {
     dialog.current?.close();
     setStudents([]);
     setSelectedId('');
     setDigits('');
+    setLookupError('');
     setReceipt(undefined);
     setProfileFeedback(undefined);
     setParentEmail('');
+  }
+
+  function cancelAttendance() {
+    resetAttendance();
+    digitInput.current?.focus();
+  }
+
+  function closeAttendance() {
+    resetAttendance();
+    setClosed(true);
   }
 
   function lookup(event: React.FormEvent<HTMLFormElement>) {
@@ -126,6 +144,14 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
     });
   }
 
+  if (closed) return (
+    <div className="space-y-3 border-t border-slate-200 pt-4">
+      <h2 ref={closedMessage} tabIndex={-1} className="font-semibold">Attendance closed</h2>
+      <p className="text-sm text-slate-600">You can close this browser tab.</p>
+      <button type="button" className={secondary} onClick={() => setClosed(false)}>Reopen attendance</button>
+    </div>
+  );
+
   return (
     <>
       <form className="space-y-4" onSubmit={lookup}>
@@ -145,19 +171,27 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
         )}
         <label className="grid gap-1 text-sm font-medium">
           Last four digits of the student’s registered ID
-          <input className={inputStyle} value={digits} inputMode="numeric" type="password" pattern="[0-9]{4}"
+          <input ref={digitInput} className={inputStyle} value={digits} inputMode="numeric" type="password" pattern="[0-9]{4}"
             maxLength={4} autoComplete="off" required disabled={pending}
             onChange={event => setDigits(event.target.value.replace(/[^0-9]/g, '').slice(0, 4))} />
         </label>
-        <button className={primary} type="submit" disabled={pending || digits.length !== 4}>
-          {pending && !hasMatches ? 'Checking…' : 'Find student'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button className={`${primary} min-h-11`} type="submit" disabled={pending || digits.length !== 4}>
+            {pending && !hasMatches ? 'Checking…' : 'Find student'}
+          </button>
+          <button type="button" className={`${secondary} min-h-11`} onClick={cancelAttendance} disabled={pending}>
+            Cancel
+          </button>
+          <button type="button" className={`${secondary} min-h-11`} onClick={closeAttendance} disabled={pending}>
+            Close
+          </button>
+        </div>
         {lookupError && <p role="alert" className="text-sm text-rose-800">{lookupError}</p>}
       </form>
 
       {hasMatches && (
         <dialog ref={dialog} aria-labelledby="student-preview-title"
-          onCancel={event => { event.preventDefault(); if (!pending) closePreview(); }}
+          onCancel={event => { event.preventDefault(); if (!pending) cancelAttendance(); }}
           className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-lg backdrop:bg-slate-900/40">
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
@@ -165,8 +199,8 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
               {receipt?.message ? 'Attendance confirmation' : 'Confirm student'}
             </h2>
               {!receipt?.message && (
-                <button type="button" disabled={pending} onClick={closePreview} className="text-sm font-semibold text-sky-800">
-                  Close
+                <button type="button" disabled={pending} onClick={cancelAttendance} className="min-h-11 text-sm font-semibold text-sky-800">
+                  Cancel
                 </button>
               )}
             </div>
@@ -212,7 +246,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
                       {receipt.checkedOutAt && <p>Check-out · {collectionDate(receipt.checkedOutAt)} MYT</p>}
                       <p className="text-slate-600">For a correction, contact your branch manager or club admin.</p>
                     </div>
-                    <button type="button" disabled={pending} onClick={closePreview} className={`${primary} w-full`}>
+                    <button type="button" disabled={pending} onClick={cancelAttendance} className={`${primary} w-full`}>
                       Close
                     </button>
                   </div>
