@@ -20,10 +20,11 @@ export default function ClubNotices({ clubId, branchId }: { clubId: string; bran
     let current = true;
     void loadClubNotices({ clubId, branchId }).then(result => {
       if (!current) return;
-      if ('notices' in result && result.notices) setBoard(result);
-      else {
+      if ('error' in result) {
         setBoard(undefined);
         setError(result.error || 'Unable to load notices.');
+      } else {
+        setBoard(result);
       }
     }).catch(() => {
       if (current) setError('Unable to load notices.');
