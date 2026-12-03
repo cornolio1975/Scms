@@ -35,7 +35,6 @@ async function photoFile(file: File) {
 }
 
 export default function CheckInForm({ code, canAssist }: { code: string; canAssist: boolean }) {
-  const [closed, setClosed] = useState(false);
   const [digits, setDigits] = useState('');
   const [assisted, setAssisted] = useState(canAssist);
   const [pending, startTransition] = useTransition();
@@ -46,7 +45,6 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
   const [parentEmail, setParentEmail] = useState('');
   const [profileFeedback, setProfileFeedback] = useState<Response>();
   const digitInput = useRef<HTMLInputElement>(null);
-  const closedMessage = useRef<HTMLHeadingElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
   const scan = { code, digits, assisted };
@@ -56,10 +54,6 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
   useEffect(() => {
     if (hasMatches && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [hasMatches]);
-
-  useEffect(() => {
-    if (closed) closedMessage.current?.focus();
-  }, [closed]);
 
   function resetAttendance() {
     dialog.current?.close();
@@ -79,7 +73,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
 
   function closeAttendance() {
     resetAttendance();
-    setClosed(true);
+    window.location.replace('https://spsportdatasolution.org/clubs/senshi_goju-ryu/');
   }
 
   function lookup(event: React.FormEvent<HTMLFormElement>) {
@@ -143,14 +137,6 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
       }
     });
   }
-
-  if (closed) return (
-    <div className="space-y-3 border-t border-slate-200 pt-4">
-      <h2 ref={closedMessage} tabIndex={-1} className="font-semibold">Attendance closed</h2>
-      <p className="text-sm text-slate-600">You can close this browser tab.</p>
-      <button type="button" className={secondary} onClick={() => setClosed(false)}>Reopen attendance</button>
-    </div>
-  );
 
   return (
     <>
@@ -246,7 +232,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
                       {receipt.checkedOutAt && <p>Check-out · {collectionDate(receipt.checkedOutAt)} MYT</p>}
                       <p className="text-slate-600">For a correction, contact your branch manager or club admin.</p>
                     </div>
-                    <button type="button" disabled={pending} onClick={cancelAttendance} className={`${primary} w-full`}>
+                    <button type="button" disabled={pending} onClick={closeAttendance} className={`${primary} w-full`}>
                       Close
                     </button>
                   </div>
