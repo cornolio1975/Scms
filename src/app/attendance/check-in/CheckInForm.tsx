@@ -82,6 +82,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
 
   function record(direction: 'in' | 'out') {
     if (!selected) return;
+    if (direction === 'out' && !window.confirm(`Check out ${selected.name} now?`)) return;
     startTransition(async () => {
       try {
         setReceipt(await recordAttendanceWithQr(scan, selected.id, direction));
@@ -194,7 +195,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <button type="button" disabled={pending} onClick={() => record('in')} className={primary}>Check in</button>
-                  <button type="button" disabled={pending} onClick={() => record('out')} className={secondary}>Check out</button>
+                  <button type="button" disabled={pending || Boolean(receipt?.checkedOutAt)} onClick={() => record('out')} className={secondary}>Check out</button>
                 </div>
                 {receipt?.error && <p role="alert" className="text-sm text-rose-800">{receipt.error}</p>}
                 {receipt?.message && (
@@ -202,6 +203,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
                     <p className="font-semibold text-emerald-800">{receipt.message}</p>
                     {receipt.checkedInAt && <p>Check-in · {collectionDate(receipt.checkedInAt)} MYT</p>}
                     {receipt.checkedOutAt && <p>Check-out · {collectionDate(receipt.checkedOutAt)} MYT</p>}
+                    <p className="text-slate-600">For a correction, contact your branch manager or club admin.</p>
                   </div>
                 )}
 
