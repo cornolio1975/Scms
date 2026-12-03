@@ -51,7 +51,7 @@ export default function AttendanceQr({ clubId, branchId, scopeLabel, onRefresh }
           <img src={qr.image} alt={`Attendance QR code for ${scopeLabel}`} width={240} height={240} />
           <div className="space-y-2 text-sm text-slate-700">
             <p className="font-semibold">{scopeLabel}</p>
-            <p>Print once for this roster. Students use the same QR to check in and out.</p>
+            <p>Print once for this roster. Students, linked parents and authorized staff use the same QR.</p>
             <div className="flex flex-wrap gap-3 font-semibold text-sky-800 underline">
               <a href={qr.image} download="scms-attendance-qr.png">Download QR for printing</a>
               <a href={qr.url} target="_blank" rel="noreferrer">Open attendance link</a>
