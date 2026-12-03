@@ -1,14 +1,75 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { loadAttendanceReport } from '@/app/actions/club-operations';
+import { useEffect, useState, useTransition } from 'react';
+import { correctAttendanceTimestamps, loadAttendanceReport } from '@/app/actions/club-operations';
 import { attendancePeriods, attendanceTime, malaysiaDate } from '@/lib/club-operations';
 import type { AttendancePeriod } from '@/lib/club-operations';
 
 type ReportRequest = { period: AttendancePeriod; date: string; threshold: number; page: number };
 type Report = Awaited<ReturnType<typeof loadAttendanceReport>>;
+type ReportRow = Exclude<Report, { error: string }>['rows'][number];
 const inputStyle = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 const buttonStyle = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50';
+
+function malaysiaTimeInput(timestamp: string | null) {
+  if (!timestamp) return '';
+  const format = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  return format.format(new Date(timestamp));
+}
+
+function AttendanceCorrection({ clubId, row, onCancel, onSaved }: {
+  clubId: string; row: ReportRow; onCancel: () => void; onSaved: () => void;
+}) {
+  const initialIn = malaysiaTimeInput(row.checked_in_at);
+  const initialOut = malaysiaTimeInput(row.checked_out_at);
+  const [checkIn, setCheckIn] = useState(initialIn);
+  const [checkOut, setCheckOut] = useState(initialOut);
+  const [error, setError] = useState('');
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <form className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3" onSubmit={event => {
+      event.preventDefault();
+      setError('');
+      startTransition(async () => {
+        try {
+          const result = await correctAttendanceTimestamps(clubId, {
+            member_id: row.member_id, branch_id: row.branch_id,
+            attendance_date: row.attendance_date, updated_at: row.updated_at,
+          }, {
+            checkIn: checkIn !== initialIn ? checkIn : undefined,
+            checkOut: checkOut !== initialOut ? checkOut : undefined,
+          });
+          if ('error' in result) setError(result.error);
+          else onSaved();
+        } catch {
+          setError('Unable to confirm the correction. Reload the report and try again.');
+        }
+      });
+    }}>
+      <h4 className="font-semibold">Correct attendance · {row.name} · {row.attendance_date}</h4>
+      <p className="text-sm text-slate-600">Times are in Malaysia time. Clear check-out to undo an accidental check-out. Clearing both times marks the student Absent.</p>
+      <fieldset disabled={pending} className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm font-medium">
+          Check-in
+          <input type="time" step="1" autoFocus className={inputStyle} value={checkIn} onChange={event => setCheckIn(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-medium">
+          Check-out
+          <input type="time" step="1" className={inputStyle} value={checkOut} onChange={event => setCheckOut(event.target.value)} />
+        </label>
+        <button type="button" className={buttonStyle} onClick={() => setCheckOut('')}>Clear check-out</button>
+        <button type="button" className={buttonStyle} onClick={() => { setCheckIn(''); setCheckOut(''); }}>Clear both</button>
+        <button type="submit" className={buttonStyle} disabled={checkIn === initialIn && checkOut === initialOut}>Save correction</button>
+        <button type="button" className={buttonStyle} onClick={onCancel}>Cancel</button>
+      </fieldset>
+      {pending && <p role="status" className="text-sm">Saving correction…</p>}
+      {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+    </form>
+  );
+}
 
 export default function AttendanceReports({ clubId, branchId }: { clubId: string; branchId?: string }) {
   const [date, setDate] = useState(malaysiaDate);
@@ -18,6 +79,10 @@ export default function AttendanceReports({ clubId, branchId }: { clubId: string
     date: malaysiaDate(), period: 'Daily', threshold: 3, page: 0,
   }));
   const [loaded, setLoaded] = useState<{ request: ReportRequest; report: Report }>();
+  const [correction, setCorrection] = useState<{ request: ReportRequest; clubId: string; branchId?: string; row: ReportRow }>();
+  const [saved, setSaved] = useState(false);
+  const editing = correction?.request === request && correction.clubId === clubId && correction.branchId === branchId
+    ? correction.row : undefined;
   const report = loaded?.request === request ? loaded.report : undefined;
 
   useEffect(() => {
@@ -37,6 +102,7 @@ export default function AttendanceReports({ clubId, branchId }: { clubId: string
       <h2 className="text-xl font-bold">Attendance reports</h2>
       <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
         event.preventDefault();
+        setSaved(false);
         setRequest({ date, period, threshold, page: 0 });
       }}>
         <label className="grid gap-1 text-sm font-medium">
@@ -60,6 +126,7 @@ export default function AttendanceReports({ clubId, branchId }: { clubId: string
         </button>
       </form>
 
+      {saved && <p role="status" className="text-sm text-emerald-800">Attendance correction saved.</p>}
       {!report ? <p role="status" className="text-sm text-slate-600">Loading attendance report…</p> :
         'error' in report ? <p role="alert" className="text-sm text-rose-800">{report.error}</p> : (
           <>
@@ -96,11 +163,19 @@ export default function AttendanceReports({ clubId, branchId }: { clubId: string
             </section>
             <section className="space-y-2">
               <h3 className="font-semibold">Attendance records</h3>
+              {report.canCorrectAttendance && editing && (
+                <AttendanceCorrection key={JSON.stringify([editing.member_id, editing.branch_id, editing.attendance_date])}
+                  clubId={clubId} row={editing} onCancel={() => setCorrection(undefined)} onSaved={() => {
+                    setCorrection(undefined);
+                    setSaved(true);
+                    setRequest(current => ({ ...current }));
+                  }} />
+              )}
               {!report.rows.length ? <p className="text-sm text-slate-600">No attendance recorded for this page.</p> : (
                 <div className="overflow-x-auto rounded-lg border border-slate-200">
                   <table className="w-full min-w-[640px] text-left text-sm">
                     <thead className="bg-slate-50">
-                      <tr>{['Date', 'Student', 'Dojo', 'Status', 'Check-in', 'Check-out'].map(label => (
+                      <tr>{['Date', 'Student', 'Dojo', 'Status', 'Check-in', 'Check-out', ...(report.canCorrectAttendance ? ['Actions'] : [])].map(label => (
                         <th scope="col" key={label} className="px-3 py-2 font-semibold">{label}</th>
                       ))}</tr>
                     </thead>
@@ -113,6 +188,12 @@ export default function AttendanceReports({ clubId, branchId }: { clubId: string
                           <td className="px-3 py-2">{row.status}</td>
                           <td className="whitespace-nowrap px-3 py-2">{row.checked_in_at ? attendanceTime(row.checked_in_at) : '—'}</td>
                           <td className="whitespace-nowrap px-3 py-2">{row.checked_out_at ? attendanceTime(row.checked_out_at) : '—'}</td>
+                          {report.canCorrectAttendance && <td className="px-3 py-2">
+                            <button type="button" className={buttonStyle} disabled={Boolean(editing)} onClick={() => {
+                              setSaved(false);
+                              setCorrection({ request, clubId, branchId, row });
+                            }}>Edit times</button>
+                          </td>}
                         </tr>
                       ))}
                     </tbody>

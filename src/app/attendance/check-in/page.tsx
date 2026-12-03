@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { clubOperationUuidPattern } from '@/lib/club-operations';
 import { getServiceAdminClient } from '@/lib/server/athlete-data-scope';
 import { createClient } from '@/utils/supabase/server';
 import CheckInForm from './CheckInForm';
+import AttendanceSignIn from './AttendanceSignIn';
 
 export const metadata: Metadata = {
   title: 'Attendance | SCMS',
@@ -32,12 +32,10 @@ export default async function CheckInPage({ searchParams }: { searchParams: Prom
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm">
         <h1 className="text-2xl font-bold">Attendance check-in and check-out</h1>
         {!valid ? <p>This attendance link is invalid. Ask your coach for the current QR code.</p> :
+          user && (user.app_metadata?.must_change_password || user.user_metadata?.temp_password) ?
+            <p>Update your temporary password in SCMS before recording attendance, or ask your branch manager for help.</p> :
           user ? <CheckInForm code={code} canAssist={canAssist} /> :
-          <>
-            <p>Students, parents and staff sign in with their SCMS account.</p>
-            <Link className="inline-flex rounded-lg bg-sky-700 px-4 py-2 font-semibold text-white"
-              href={{ pathname: '/login', query: { attendance: code } }}>Sign in to record attendance</Link>
-          </>}
+          <AttendanceSignIn />}
       </section>
     </main>
   );
