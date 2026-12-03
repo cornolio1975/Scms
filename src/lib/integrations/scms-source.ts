@@ -12,8 +12,9 @@ export async function syncContext(clubId: string, branchId?: string) {
   const session = await createClient();
   const { data: { user } } = await session.auth.getUser();
   if (!user) throw new IntegrationError('Sign in to continue.', 401);
-  const db = process.env.SUPABASE_SERVICE_ROLE_KEY
-    ? createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
+  const db = serviceKey
+    ? createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
     : session;
   const { data: roles, error } = await db.from('user_roles').select('role,club_id,branch_id').eq('user_id', user.id);
   if (error) throw new IntegrationError('Unable to verify club permissions.', 503);

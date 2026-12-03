@@ -8,7 +8,7 @@ import { createClient as createServiceClient } from '@supabase/supabase-js';
 
 function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim() || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return null;
   return createServiceClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
@@ -50,7 +50,7 @@ export async function getPlatformKpisAction() {
     const adminClient = getAdminClient();
     // Never substitute browser/sample records for persisted platform metrics.
     // A publishable client cannot guarantee platform-wide counts under RLS.
-    if (!adminClient || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    if (!adminClient || !(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim())) {
       return { success: false, error: 'Platform database metrics are unavailable: server configuration is incomplete.' };
     }
     const kpis = await readPlatformKpis(adminClient);

@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
   if (!url || !key) return NextResponse.json({ error: 'Server configuration error' }, { status: 500 });
   const admin = createAdminClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 

@@ -25,7 +25,7 @@ export class ScopeAuthorizationError extends Error {
 
 export function getServiceAdminClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
   if (!url || !serviceKey) {
     throw new Error('Server configuration error: Supabase service credentials are not configured.');
   }

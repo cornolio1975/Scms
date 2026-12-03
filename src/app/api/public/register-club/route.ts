@@ -10,13 +10,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Use a password with at least 8 characters.' }, { status: 400 });
     }
 
-    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
+    if (!serviceKey) {
       return NextResponse.json({ error: 'System configuration error' }, { status: 500 });
     }
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY,
+      serviceKey,
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
