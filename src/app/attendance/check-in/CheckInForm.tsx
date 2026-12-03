@@ -81,7 +81,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
   }
 
   function record(direction: 'in' | 'out') {
-    if (!selected) return;
+    if (!selected || pending || receipt?.message) return;
     if (direction === 'out' && !window.confirm(`Check out ${selected.name} now?`)) return;
     startTransition(async () => {
       try {
@@ -161,12 +161,16 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
           className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-lg backdrop:bg-slate-900/40">
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
-              <h2 id="student-preview-title" className="text-lg font-bold">Confirm student</h2>
-              <button type="button" disabled={pending} onClick={closePreview} className="text-sm font-semibold text-sky-800">
-                Close
-              </button>
+              <h2 id="student-preview-title" className="text-lg font-bold">
+              {receipt?.message ? 'Attendance confirmation' : 'Confirm student'}
+            </h2>
+              {!receipt?.message && (
+                <button type="button" disabled={pending} onClick={closePreview} className="text-sm font-semibold text-sky-800">
+                  Close
+                </button>
+              )}
             </div>
-            {students.length > 1 && (
+            {students.length > 1 && !receipt?.message && (
               <label className="grid gap-1 text-sm font-medium">
                 Several students match. Choose the correct student.
                 <select className={inputStyle} value={selectedId} disabled={pending} onChange={event => {
@@ -193,21 +197,28 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
                     <p className="text-xs text-slate-600">{selected.memberNumber}</p>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-3">
-                  <button type="button" disabled={pending} onClick={() => record('in')} className={primary}>Check in</button>
-                  <button type="button" disabled={pending || Boolean(receipt?.checkedOutAt)} onClick={() => record('out')} className={secondary}>Check out</button>
-                </div>
+                {!receipt?.message && (
+                  <div className="flex flex-wrap gap-3">
+                    <button type="button" disabled={pending} onClick={() => record('in')} className={primary}>Check in</button>
+                    <button type="button" disabled={pending} onClick={() => record('out')} className={secondary}>Check out</button>
+                  </div>
+                )}
                 {receipt?.error && <p role="alert" className="text-sm text-rose-800">{receipt.error}</p>}
                 {receipt?.message && (
-                  <div role="status" className="space-y-1 text-sm">
-                    <p className="font-semibold text-emerald-800">{receipt.message}</p>
-                    {receipt.checkedInAt && <p>Check-in · {collectionDate(receipt.checkedInAt)} MYT</p>}
-                    {receipt.checkedOutAt && <p>Check-out · {collectionDate(receipt.checkedOutAt)} MYT</p>}
-                    <p className="text-slate-600">For a correction, contact your branch manager or club admin.</p>
+                  <div className="space-y-3 text-sm">
+                    <div role="status" className="space-y-1">
+                      <p className="font-semibold text-emerald-800">{receipt.message}</p>
+                      {receipt.checkedInAt && <p>Check-in · {collectionDate(receipt.checkedInAt)} MYT</p>}
+                      {receipt.checkedOutAt && <p>Check-out · {collectionDate(receipt.checkedOutAt)} MYT</p>}
+                      <p className="text-slate-600">For a correction, contact your branch manager or club admin.</p>
+                    </div>
+                    <button type="button" disabled={pending} onClick={closePreview} className={`${primary} w-full`}>
+                      Close
+                    </button>
                   </div>
                 )}
 
-                {assisted && (
+                {assisted && !receipt?.message && (
                   <details className="space-y-3 rounded-lg border border-slate-200 p-3 text-sm">
                     <summary className="cursor-pointer font-semibold text-sky-800">Manage attendance profile</summary>
                     <label className="grid gap-1 font-medium">
