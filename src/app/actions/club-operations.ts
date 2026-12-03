@@ -15,7 +15,6 @@ type RosterMember = {
   branch_name?: string | null;
   full_name: string;
   member_no: string;
-  is_athlete?: boolean;
   sport_data?: Record<string, any> | null;
 };
 type PaymentMember = RosterMember & { phone: string | null; guardian_phone: string | null };
@@ -46,7 +45,7 @@ function memberQuery(scope: Authorized, purpose: Purpose) {
   let query = scope.admin.from('members')
     .select(purpose === 'collection'
       ? 'id, branch_id, full_name, member_no, phone, guardian_phone'
-      : 'id, branch_id, full_name, member_no, is_athlete, sport_data')
+      : 'id, branch_id, full_name, member_no, sport_data')
     .eq('club_id', scope.clubId);
   if (scope.branchId) query = query.eq('branch_id', scope.branchId);
   if (purpose === 'attendance') query = query.in('status', ['Active', 'ACTIVE', 'active']);

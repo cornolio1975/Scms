@@ -19,7 +19,6 @@ type Member = {
   branch_name?: string | null;
   full_name: string;
   member_no: string;
-  is_athlete?: boolean;
   sport_data?: Record<string, any> | null;
 };
 
