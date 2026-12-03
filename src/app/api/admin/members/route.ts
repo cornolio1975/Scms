@@ -1,6 +1,7 @@
 import { generateTemporaryMemberNumber } from '@/lib/server/temporary-member-number';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
+import { getScopedMemberPhotos } from '@/lib/server/member-photos';
 import { normalizeIdNumber } from '@/lib/excel/athlete-workbook';
 import {
   ScopeAuthorizationError,
@@ -47,8 +48,9 @@ export async function GET(request: Request) {
       searchQuery,
     });
 
+    const photos = await getScopedMemberPhotos(adminClient, members, callerUser.id).catch(() => new Map<string, string>());
     return NextResponse.json({
-      members,
+      members: members.map(member => ({ ...member, photo_url: photos.get(member.id) ?? null })),
       club: scope.targetClub,
       branch: scope.targetBranch,
       authorizedBranches: scope.authorizedBranches,

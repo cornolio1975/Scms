@@ -6,6 +6,7 @@
  * Overview | Personal | Membership | Attendance | Training | Payments | Grades | Tournaments | Volunteer | Documents | Communications | Activity
  */
 
+import MemberAvatar from '@/components/Member/MemberAvatar';
 import React, { useState } from 'react';
 import { Member } from '@/types';
 import { store } from '@/lib/store';
@@ -114,9 +115,8 @@ export default function Member360({ member, onBack }: Member360Props) {
       {/* 2. MEMBER 360 HEADER CARD */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="flex items-center space-x-5">
-          <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-sky-600 to-indigo-600 text-white flex items-center justify-center font-black text-3xl shadow-md shrink-0">
-            {member.fullName.charAt(0)}
-          </div>
+          <MemberAvatar gender={member.gender} src={member.photoUrl} alt="Member photo"
+            className="h-20 w-20 rounded-2xl shadow-md" />
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-black text-slate-950 leading-tight">

@@ -9,6 +9,7 @@
  * 4. Branch Manager Assigned Branch Dropdown Only.
  */
 
+import MemberAvatar from '@/components/Member/MemberAvatar';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { store } from '@/lib/store';
@@ -723,9 +724,7 @@ export default function TopHeader({
             onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
             className="flex items-center space-x-2 pl-2 pr-1 py-1 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all touch-target cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-              {currentUser?.fullName.charAt(0) || 'U'}
-            </div>
+            <MemberAvatar gender={currentUser?.gender} src={currentUser?.avatarUrl} className="h-8 w-8 rounded-full shadow-xs" />
             <div className="text-left hidden lg:block">
               <span className="block text-xs font-bold text-slate-900 leading-tight">
                 {currentUser?.fullName || 'Guest'}

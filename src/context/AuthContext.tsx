@@ -189,7 +189,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         // Fetch user profile from DB
-        const [userRoleRes, profileRes] = await Promise.all([
+        const [userRoleRes, profileRes, memberRes] = await Promise.all([
           supabase
             .from('user_roles')
             .select('role, club_id, branch_id')
@@ -198,7 +198,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .from('profiles')
             .select('*')
             .eq('id', user.id)
-            .maybeSingle()
+            .maybeSingle(),
+          supabase
+            .from('members')
+            .select('gender')
+            .eq('profile_id', user.id)
+            .limit(20)
         ]);
 
         const rolePriority = ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN'];
@@ -220,12 +225,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const assignedClubId = dbClubId || mock?.clubId;
         const assignedBranchId = dbBranchId || mock?.branchId;
 
+        const genders = [...new Set((memberRes.data ?? []).map(row => row.gender).filter(Boolean))];
         const mockUser: User = {
           id: user.id,
           email: user.email || '',
           fullName: profile?.full_name || user.user_metadata?.full_name || mock?.fullName || 'User',
           phone: profile?.phone || '',
           avatarUrl: profile?.avatar_url || '',
+          gender: genders.length === 1 ? genders[0] : undefined,
           icPassport: profile?.ic_passport || '',
           residentialAddress: profile?.residential_address || '',
           emergencyContactName: profile?.emergency_contact_name || '',

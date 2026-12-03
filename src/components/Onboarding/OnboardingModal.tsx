@@ -1,5 +1,6 @@
 'use client';
 
+import MemberAvatar from '@/components/Member/MemberAvatar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/utils/supabase/client';
@@ -612,11 +613,7 @@ export default function OnboardingModal({ forceOpen = false, onComplete }: Onboa
                   <div className="flex flex-col sm:flex-row items-center gap-6 p-4 rounded-xl bg-slate-50 border border-slate-200">
                     {/* Avatar Preview */}
                     <div className="relative w-28 h-28 rounded-full border-4 border-white shadow-md bg-slate-200 overflow-hidden flex items-center justify-center shrink-0">
-                      {avatarUrl ? (
-                        <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-                      ) : (
-                        <User size={48} className="text-slate-400" />
-                      )}
+                      <MemberAvatar gender={currentUser?.gender} src={avatarUrl} alt="Your profile photo" className="h-full w-full" />
                     </div>
 
                     {/* Camera / Upload Controls */}

@@ -1,5 +1,6 @@
 'use client';
 
+import MemberAvatar from '@/components/Member/MemberAvatar';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/utils/supabase/client';
@@ -351,7 +352,9 @@ export default function MembersDirectory({
               clubId: m.club_id,
               branchId: m.branch_id || undefined,
               fullName: m.full_name,
+              photoUrl: m.photo_url ?? undefined,
               gender: m.gender || 'Male',
+              avatarGender: m.gender ?? null,
               dob: m.date_of_birth || undefined,
               idType: m.id_type || undefined,
               icPassport: m.ic_passport || undefined,
@@ -2348,9 +2351,7 @@ export default function MembersDirectory({
                       <tr key={`${m.id}-${idx}`} className="group hover:bg-slate-50/80 transition-colors">
                         <td className="py-3.5 px-4">
                           <div className="flex items-center space-x-3">
-                            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-500 to-sky-600 text-white font-black flex items-center justify-center text-xs shrink-0 shadow-xs">
-                              {(m.fullName || 'M')[0].toUpperCase()}
-                            </div>
+                            <MemberAvatar gender={m.sourceTable === 'members' ? m.avatarGender : m.gender} src={m.photoUrl} className="h-8 w-8 rounded-full shadow-xs" />
                             <div>
                               <span className="font-extrabold text-slate-900 block leading-tight">{m.fullName || 'No Name'}</span>
                               <div className="flex items-center space-x-2 text-[11px] text-slate-400 mt-0.5">
@@ -2547,9 +2548,8 @@ export default function MembersDirectory({
                         <tr key={`${a.id}-${idx}`} className="group hover:bg-slate-50/80 transition-colors">
                           <td className="py-3.5 px-4">
                             <div className="flex items-center space-x-3">
-                              <div className="w-9 h-9 rounded-xl bg-sky-100 text-[#0284C7] font-black flex items-center justify-center text-xs shrink-0 border border-sky-200">
-                                {(a.fullName || 'A')[0].toUpperCase()}
-                              </div>
+                              <MemberAvatar gender={a.sourceTable === 'members' ? a.avatarGender : a.gender}
+                                src={a.photoUrl} className="h-9 w-9 rounded-xl border border-sky-200" />
                               <div>
                                 <span className="font-black text-slate-900 block leading-tight">{a.fullName}</span>
                                 <div className="flex items-center space-x-1.5 text-[10px] text-slate-400 mt-0.5">

@@ -1,5 +1,6 @@
 'use client';
 
+import MemberAvatar from '@/components/Member/MemberAvatar';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/utils/supabase/client';
@@ -559,11 +560,7 @@ export default function ProfilePage() {
 
           <div className="flex flex-col sm:flex-row items-center gap-8 p-6 rounded-2xl bg-slate-50 border border-slate-200">
             <div className="relative w-36 h-36 rounded-full border-4 border-white shadow-lg bg-slate-200 overflow-hidden flex items-center justify-center shrink-0">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-              ) : (
-                <UserIcon size={56} className="text-slate-400" />
-              )}
+              <MemberAvatar gender={currentUser?.gender} src={avatarUrl} alt="Your profile photo" className="h-full w-full" />
             </div>
 
             <div className="flex-1 space-y-4 text-center sm:text-left">

@@ -2,6 +2,7 @@
 
 import { clubOperationUuidPattern } from '@/lib/club-operations';
 import { getServiceAdminClient, resolveAuthorizedScope, ScopeAuthorizationError } from '@/lib/server/athlete-data-scope';
+import { attendancePhotoBucket, attendancePhotoPath, trustedProfilePhoto } from '@/lib/server/member-photos';
 import { createClient } from '@/utils/supabase/server';
 
 export async function getAttendanceQr(input: { clubId: string; branchId?: string }) {
@@ -43,7 +44,6 @@ type Candidate = {
   avatar_owner: string | null;
   can_link_parent: boolean;
 };
-const photoBucket = 'attendance-photos';
 
 async function runScan(input: ScanInput, action: ScanAction, memberId?: string, parentEmail?: string) {
   if (!clubOperationUuidPattern.test(input.code) || !/^[0-9]{4}$/.test(input.digits) ||
@@ -87,33 +87,22 @@ async function runScan(input: ScanInput, action: ScanAction, memberId?: string, 
   }
 }
 
-function profilePhoto(candidate: Candidate) {
-  if (!candidate.avatar_url || !candidate.avatar_owner) return null;
-  if (candidate.avatar_url.length <= 1_000_000 &&
-      /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(candidate.avatar_url)) return candidate.avatar_url;
-  try {
-    const url = new URL(candidate.avatar_url);
-    const configured = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '');
-    if (url.origin === configured.origin &&
-        url.pathname.startsWith(`/storage/v1/object/public/avatars/${candidate.avatar_owner}/`)) return url.href;
-  } catch {
-    // Only show photos from the configured project or a stored raster image.
-  }
-  return null;
-}
-
 export async function findAttendanceStudents(input: ScanInput) {
   const result = await runScan(input, 'lookup');
   if ('error' in result) return { error: result.error || 'Unable to find students.' };
   if (result.data.outcome !== 'matched') return { error: 'Unable to find students.' };
 
   const candidates = result.data.candidates as Candidate[];
+  const { data: members } = await result.admin.from('members').select('id,gender')
+    .in('id', candidates.map(candidate => candidate.member_id));
+  const genders = new Map((members ?? []).map(member => [member.id, member.gender]));
   const students = await Promise.all(candidates.map(async candidate => {
-    const path = `${candidate.club_id}/${candidate.member_id}.jpg`;
-    const photo = await result.admin.storage.from(photoBucket).createSignedUrl(path, 180);
+    const path = attendancePhotoPath(candidate.club_id, candidate.member_id);
+    const photo = await result.admin.storage.from(attendancePhotoBucket).createSignedUrl(path, 180);
     return {
       id: candidate.member_id, name: candidate.full_name, branch: candidate.branch_name,
-      memberNumber: candidate.member_no, photo: photo.data?.signedUrl || profilePhoto(candidate),
+      memberNumber: candidate.member_no, gender: genders.get(candidate.member_id) as string | undefined,
+      photo: photo.data?.signedUrl || trustedProfilePhoto(candidate.avatar_url, candidate.avatar_owner),
       canLinkParent: candidate.can_link_parent,
     };
   }));
@@ -153,8 +142,8 @@ export async function saveAttendancePhoto(input: ScanInput, memberId: string, fo
   if ('error' in result) return { error: result.error || 'Could not verify photo access.' };
   if (result.data.outcome !== 'photo_allowed') return { error: 'Could not verify photo access.' };
 
-  const bucket = result.admin.storage.from(photoBucket);
-  const path = `${result.data.club_id}/${memberId}.jpg`;
+  const bucket = result.admin.storage.from(attendancePhotoBucket);
+  const path = attendancePhotoPath(result.data.club_id, memberId);
   const uploaded = await bucket.upload(path, bytes, { upsert: true, contentType: 'image/jpeg', cacheControl: '0' });
   if (uploaded.error) return { error: 'Could not save the photo. Try again.' };
   const preview = await bucket.createSignedUrl(path, 180);

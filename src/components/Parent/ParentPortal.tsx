@@ -6,6 +6,7 @@
  * class attendance tracking, belt syllabus promotions, and fee payment receipts.
  */
 
+import MemberAvatar from '@/components/Member/MemberAvatar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { store } from '@/lib/store';
 import { useAuth } from '@/context/AuthContext';
@@ -645,9 +646,7 @@ export default function ParentPortal({ clubId, branchId }: ParentPortalProps = {
                       }`}
                     >
                       <div className="flex items-start justify-between">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 to-indigo-600 text-white font-black text-sm flex items-center justify-center">
-                          {child.fullName.charAt(0)}
-                        </div>
+                        <MemberAvatar gender={child.gender} src={child.photoUrl} className="h-10 w-10 rounded-xl" />
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           child.sportData?.beltRank?.includes('Black')
                             ? 'bg-slate-900 text-amber-300'

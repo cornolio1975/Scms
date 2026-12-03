@@ -44,6 +44,7 @@ export interface User {
   fullName: string;
   phone?: string;
   avatarUrl?: string;
+  gender?: string;
   icPassport?: string;
   residentialAddress?: string;
   emergencyContactName?: string;

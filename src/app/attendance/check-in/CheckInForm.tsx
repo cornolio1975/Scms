@@ -1,5 +1,6 @@
 'use client';
 
+import MemberAvatar from '@/components/Member/MemberAvatar';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import {
   findAttendanceStudents, linkAttendanceParent, recordAttendanceWithQr, saveAttendancePhoto,
@@ -183,13 +184,8 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
             {selected && (
               <>
                 <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  {selected.photo ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img key={selected.photo} src={selected.photo} alt="Student photo" referrerPolicy="no-referrer"
-                      className="h-20 w-20 shrink-0 rounded-xl object-cover"
-                      onError={() => setStudents(current => current.map(student =>
-                        student.id === selected.id ? { ...student, photo: null } : student))} />
-                  ) : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-slate-200 p-2 text-center text-xs text-slate-700">No photo saved</div>}
+                  <MemberAvatar gender={selected.gender} src={selected.photo}
+                    alt="Student photo" className="h-20 w-20 rounded-xl" />
                   <div className="min-w-0">
                     <p className="break-words font-semibold">{selected.name}</p>
                     <p className="text-sm text-slate-600">{selected.branch}</p>
