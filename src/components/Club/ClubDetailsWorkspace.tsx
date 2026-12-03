@@ -6,6 +6,7 @@
  * Tabs: Profile | Branches/Dojos | Administration | Approvals & Status | KarateTech Integration | Audit History
  */
 
+import ClubNotices from './ClubNotices';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -50,7 +51,8 @@ import {
   CalendarCheck2,
   CreditCard,
   GraduationCap,
-  Database
+  Database,
+  FileText,
 } from 'lucide-react';
 
 type ClubWorkspaceTab =
@@ -66,6 +68,7 @@ type ClubWorkspaceTab =
   | 'coach-console'
   | 'parent-portal'
   | 'attendance'
+  | 'notices'
   | 'membership-finance'
   | 'training';
 
@@ -607,6 +610,7 @@ export default function ClubDetailsWorkspace({
             { id: 'coach-console', label: 'Coach Console', icon: Award },
             { id: 'parent-portal', label: 'Parent Portal', icon: UserCheck },
             { id: 'attendance', label: 'Attendance', icon: CalendarCheck2 },
+            { id: 'notices', label: 'Notices', icon: FileText },
             { id: 'membership-finance', label: 'Fee Collection', icon: CreditCard },
             { id: 'training', label: 'Training & Groups', icon: GraduationCap },
           ].map(tab => {
@@ -630,7 +634,7 @@ export default function ClubDetailsWorkspace({
         </div>
 
         {/* Branch Filter for Operational Portals */}
-        {['members', 'data-management', 'volunteers', 'coach-console', 'parent-portal', 'attendance', 'membership-finance', 'training'].includes(activeTab) && (
+        {['members', 'data-management', 'volunteers', 'coach-console', 'parent-portal', 'attendance', 'notices', 'membership-finance', 'training'].includes(activeTab) && (
           <div className="flex items-center space-x-2 px-2">
             <GitBranch size={13} className="text-indigo-600 shrink-0" />
             <select
@@ -1317,6 +1321,11 @@ export default function ClubDetailsWorkspace({
           clubId={clubId}
           branchId={selectedPortalBranchId}
         />
+      )}
+
+      {activeTab === 'notices' && (
+        <ClubNotices key={`${clubId}-${selectedPortalBranchId}`} clubId={clubId}
+          branchId={selectedPortalBranchId === '__ALL__' ? undefined : selectedPortalBranchId} />
       )}
 
       {activeTab === 'membership-finance' && (

@@ -39,3 +39,5 @@ export const collectionDate = (date: string) => new Intl.DateTimeFormat('en-MY',
 
 export const invoiceNumber = (collection: Collection) =>
   `INV-${String(collection.document_no).padStart(6, '0')}`;
+
+export const clubOperationUuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;

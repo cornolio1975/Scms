@@ -16,6 +16,7 @@ import MembersDirectory from '@/components/Member/MembersDirectory';
 import DataManagementCenter from '@/components/Member/DataManagementCenter';
 import VolunteerSystem from '@/components/Volunteer/VolunteerSystem';
 import VolunteerManagementPortal from '@/components/Volunteer/VolunteerManagementPortal';
+import ClubNotices from '@/components/Club/ClubNotices';
 import CoachConsole from '@/components/Coach/CoachConsole';
 import ParentPortal from '@/components/Parent/ParentPortal';
 import ClubManagement from '@/components/Club/ClubManagement';
@@ -44,6 +45,8 @@ export default function WorkspaceView({
   branchId,
 }: WorkspaceViewProps) {
   const { currentUser, updateProfile, activeRole, activeClub, activeBranch, switchClub, switchBranch } = useAuth();
+  const noticesClubId = activeClub?.id || clubId;
+  const noticesBranchId = activeBranch?.id || branchId;
   const isSuperAdmin = ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(activeRole);
   const canManageApprovals = ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN'].includes(activeRole);
   const [currentModule, setCurrentModule] = useState<string>(initialModule);
@@ -123,6 +126,11 @@ export default function WorkspaceView({
             </div>
 
             {/* Dynamic Modules */}
+            {currentModule === 'dashboard' && noticesClubId && (
+              <ClubNotices key={`${noticesClubId}-${noticesBranchId ?? 'all'}`}
+                clubId={noticesClubId} branchId={noticesBranchId} />
+            )}
+
             {currentModule === 'dashboard' && (
               ['BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(activeRole) ? <BranchDashboard clubId={activeClub?.id} branchId={activeBranch?.id} onSelectModule={setCurrentModule} /> : <DashboardOverview onSelectModule={mod => setCurrentModule(mod)} />
             )}

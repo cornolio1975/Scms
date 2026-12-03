@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import styles from './login.module.css';
+import { clubOperationUuidPattern } from '@/lib/club-operations';
 
 function LoginForm() {
   const [email, setEmail] = useState('');
@@ -94,8 +95,14 @@ function LoginForm() {
         throw new Error(msg);
       }
 
-      if (data?.user?.user_metadata?.temp_password) {
+      if (data.user?.app_metadata?.must_change_password || data.user?.user_metadata?.temp_password) {
         window.location.href = '/update-password';
+        return;
+      }
+
+      const attendanceCode = searchParams.get('attendance');
+      if (attendanceCode && clubOperationUuidPattern.test(attendanceCode)) {
+        window.location.href = `/attendance/check-in?code=${encodeURIComponent(attendanceCode)}`;
         return;
       }
 

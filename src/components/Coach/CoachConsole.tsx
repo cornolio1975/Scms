@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Award, CalendarCheck2, GitBranch, Save, Users } from 'lucide-react';
 import { loadDailyAttendance, saveDailyAttendance } from '@/app/actions/club-operations';
+import AttendanceQr from './AttendanceQr';
 import { useAuth } from '@/context/AuthContext';
 import { attendanceStatuses, malaysiaDate } from '@/lib/club-operations';
 import type { AttendanceStatus } from '@/types';
@@ -180,6 +181,13 @@ function DailyRoster({
 
   return (
     <div className="space-y-4">
+      {activeTab === 'attendance' && date === malaysiaDate() && (
+        <AttendanceQr clubId={clubId} branchId={branchId} date={date} scopeLabel={scopeLabel}
+          onRefresh={() => {
+            setError('');
+            setAttempt(value => value + 1);
+          }} />
+      )}
       {/* Live Summary KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
