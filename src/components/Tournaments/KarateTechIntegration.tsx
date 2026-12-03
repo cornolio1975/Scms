@@ -3,6 +3,7 @@ import { athleteDiscipline, disciplineFlags, nonActiveMessage, type AthleteDisci
 
 import { athleteDocument } from '@/lib/integrations/athlete-identity';
 import React, { useState, useEffect } from 'react';
+import { TournamentCoaches } from '@/components/Coach/CoachManagement';
 import { useAuth } from '@/context/AuthContext';
 import {
   KarateTechIntegrationService,
@@ -26,8 +27,10 @@ interface KarateTechIntegrationProps {
 
 export default function KarateTechIntegration({ clubId, branchId }: KarateTechIntegrationProps) {
   const { activeRole, activeClub } = useAuth();
-  const [activeTab, setActiveTab] = useState<'discover' | 'drafts' | 'monitor'>('discover');
+  const [activeTab, setActiveTab] = useState<'discover' | 'drafts' | 'monitor' | 'coaches'>('discover');
   const [tournaments, setTournaments] = useState<KarateTechTournament[]>([]);
+  const coachClubId = clubId && !clubId.startsWith('Scms-') &&
+    ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'SUPERADMIN', 'SYSTEM_ADMIN'].includes(activeRole) ? clubId : undefined;
   const [loading, setLoading] = useState(true);
 
   // Registration Draft Builder State
@@ -247,6 +250,14 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
           <span>Transfers This Session ({drafts.length})</span>
         </button>
 
+        {coachClubId && (
+          <button type="button" onClick={() => setActiveTab('coaches')}
+            className={`shrink-0 rounded-t-xl border-b-2 px-4 py-2.5 text-xs font-bold ${
+              activeTab === 'coaches' ? 'border-sky-600 bg-sky-50/50 text-sky-700' : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}>
+            Tournament coaches
+          </button>
+        )}
         {['SUPERADMIN', 'SYSTEM_ADMIN'].includes(activeRole) && (
           <button
             onClick={() => setActiveTab('monitor')}
@@ -261,6 +272,8 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
           </button>
         )}
       </div>
+
+      {activeTab === 'coaches' && coachClubId && <TournamentCoaches key={coachClubId} clubId={coachClubId} />}
 
       {activeTab === 'discover' && (
         <div className="space-y-4">

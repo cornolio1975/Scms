@@ -136,7 +136,7 @@ export default function Sidebar({
           id: 'coach-console',
           label: 'Coach Console',
           icon: Award,
-          roles: ['CLUB_ADMIN', 'BRANCH_MANAGER', 'COACH', 'ASSISTANT_COACH'],
+          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN', 'COACH', 'ASSISTANT_COACH'],
         },
         {
           id: 'parent-portal',

@@ -5,6 +5,7 @@ import { Award, CalendarCheck2, GitBranch, Save, Users } from 'lucide-react';
 import { loadDailyAttendance, saveDailyAttendance } from '@/app/actions/club-operations';
 import AttendanceQr from './AttendanceQr';
 import AttendanceReports from './AttendanceReports';
+import CoachManagement from './CoachManagement';
 import { useAuth } from '@/context/AuthContext';
 import { attendanceStatuses, attendanceTime, malaysiaDate } from '@/lib/club-operations';
 import type { AttendanceStatus } from '@/types';
@@ -37,7 +38,7 @@ export default function CoachConsole({ clubId, branchId, initialTab = 'attendanc
   const resolvedClubId = clubId || activeClub?.id;
   const resolvedBranchId = branchId === '__ALL__' ? undefined : branchId || activeBranch?.id;
   const [date, setDate] = useState(malaysiaDate);
-  const [consoleTab, setConsoleTab] = useState<'attendance' | 'athletes' | 'reports'>(initialTab);
+  const [consoleTab, setConsoleTab] = useState<'attendance' | 'athletes' | 'reports' | 'coaches'>(initialTab);
 
   return (
     <section className="space-y-5 pb-10">
@@ -73,6 +74,10 @@ export default function CoachConsole({ clubId, branchId, initialTab = 'attendanc
               <Users size={14} />
               <span>Athletes &amp; Progression</span>
             </button>
+            <button type="button" onClick={() => setConsoleTab('coaches')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${consoleTab === 'coaches' ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>
+              Coaches
+            </button>
             <button type="button" onClick={() => setConsoleTab('reports')}
               className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${consoleTab === 'reports' ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>
               Attendance reports
@@ -87,10 +92,13 @@ export default function CoachConsole({ clubId, branchId, initialTab = 'attendanc
           </label>}
         </div>
       </header>
-      {resolvedClubId && consoleTab === 'reports' ? (
+      {resolvedClubId && consoleTab === 'coaches' ? (
+        <CoachManagement key={JSON.stringify([resolvedClubId, resolvedBranchId])}
+          clubId={resolvedClubId} branchId={resolvedBranchId} />
+      ) : resolvedClubId && consoleTab === 'reports' ? (
         <AttendanceReports key={JSON.stringify([resolvedClubId, resolvedBranchId])}
           clubId={resolvedClubId} branchId={resolvedBranchId} />
-      ) : consoleTab !== 'reports' && resolvedClubId && date ? (
+      ) : (consoleTab === 'attendance' || consoleTab === 'athletes') && resolvedClubId && date ? (
         <DailyRoster
           key={JSON.stringify([resolvedClubId, resolvedBranchId, date])}
           clubId={resolvedClubId}
