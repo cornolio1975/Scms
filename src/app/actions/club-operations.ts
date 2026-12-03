@@ -171,6 +171,67 @@ export async function saveDailyAttendance(input: Scope, date: string, marks: Rec
   }
 }
 
+type PaymentTotal = { amountSen: number; count: number };
+type StudentPaymentSummary = PaymentTotal & {
+  id: string;
+  name: string;
+  months: Record<string, PaymentTotal>;
+};
+
+export async function loadFeePaymentReport(
+  input: Scope, period: 'Monthly' | 'Yearly', selectedDate: string,
+): Promise<Failure | { students: StudentPaymentSummary[] }> {
+  if (period !== 'Monthly' && period !== 'Yearly') return { error: 'Select Monthly or Yearly.' };
+  const dates = attendanceDateRange(period, selectedDate);
+  if (!dates) return { error: 'Select a valid month or year.' };
+
+  try {
+    const scope = await authorize(input, 'collection');
+    const endExclusive = new Date(`${dates.end}T00:00:00Z`);
+    endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+    const start = `${dates.start}T00:00:00+08:00`;
+    const end = `${endExclusive.toISOString().slice(0, 10)}T00:00:00+08:00`;
+    const monthFormat = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kuala_Lumpur', month: '2-digit',
+    });
+    const students = new Map<string, StudentPaymentSummary>();
+    const batchSize = 500;
+    let lastDocument = 0;
+
+    for (;;) {
+      let query = scope.admin.from('scms_fee_collections')
+        .select('document_no,member_id,member_name,amount_sen,collected_at')
+        .eq('club_id', scope.clubId).gte('collected_at', start).lt('collected_at', end)
+        .gt('document_no', lastDocument);
+      if (scope.branchId) query = query.eq('branch_id', scope.branchId);
+      const { data, error } = await query.order('document_no').limit(batchSize);
+      if (error) throw error;
+
+      for (const payment of data) {
+        let student = students.get(payment.member_id);
+        if (!student) {
+          student = { id: payment.member_id, name: payment.member_name, amountSen: 0, count: 0, months: {} };
+          students.set(student.id, student);
+        }
+        student.name = payment.member_name;
+        const month = monthFormat.format(new Date(payment.collected_at));
+        const total = student.months[month] ??= { amountSen: 0, count: 0 };
+        student.amountSen += payment.amount_sen;
+        student.count += 1;
+        total.amountSen += payment.amount_sen;
+        total.count += 1;
+      }
+
+      if (data.length < batchSize) break;
+      lastDocument = data[data.length - 1].document_no;
+    }
+
+    return { students: [...students.values()].sort((left, right) => left.name.localeCompare(right.name)) };
+  } catch (error) {
+    return issue(error, 'Unable to load the payment report. Please try again.');
+  }
+}
+
 async function collectionHistory(scope: Authorized, page: number) {
   const size = 25;
   let query = scope.admin.from('scms_fee_collections').select(documentColumns).eq('club_id', scope.clubId);
