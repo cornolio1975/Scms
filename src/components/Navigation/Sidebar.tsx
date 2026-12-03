@@ -148,7 +148,7 @@ export default function Sidebar({
           id: 'attendance',
           label: 'Attendance',
           icon: CalendarCheck2,
-          roles: ['CLUB_ADMIN', 'BRANCH_MANAGER', 'COACH', 'ASSISTANT_COACH', 'STAFF'],
+          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN', 'COACH', 'ASSISTANT_COACH', 'STAFF'],
           subItems: [
             { id: 'take-attendance', label: 'Take Attendance' },
             { id: 'sessions', label: 'Classes & Sessions' },

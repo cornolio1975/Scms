@@ -85,6 +85,30 @@ function validDate(date: string) {
   return !Number.isNaN(value.getTime()) && value.toISOString().slice(0, 10) === date;
 }
 
+async function loadScopedRoster(scope: Authorized) {
+  const [members, branchesRes] = await Promise.all([
+    listMembers(scope, 'attendance') as Promise<RosterMember[]>,
+    scope.admin.from('club_branches').select('id, name').eq('club_id', scope.clubId),
+  ]);
+  if (branchesRes.error) throw branchesRes.error;
+  const branchNameMap = new Map((branchesRes.data || []).map((b: any) => [b.id, b.name]));
+  members.forEach(m => {
+    m.branch_name = m.branch_id ? (branchNameMap.get(m.branch_id) || null) : null;
+  });
+  const branchName = scope.branchId ? (branchNameMap.get(scope.branchId) || 'Assigned Dojo') : 'All Club Dojos';
+  return { members, branchName };
+}
+
+export async function loadCoachRoster(input: Scope): Promise<Failure | { members: RosterMember[] }> {
+  try {
+    const scope = await authorize(input, 'attendance');
+    const { members } = await loadScopedRoster(scope);
+    return { members };
+  } catch (error) {
+    return issue(error, 'Unable to load the roster. Please try again.');
+  }
+}
+
 export async function loadDailyAttendance(input: Scope, date: string): Promise<Failure | {
   clubName: string;
   branchName: string;
@@ -95,16 +119,7 @@ export async function loadDailyAttendance(input: Scope, date: string): Promise<F
   if (!validDate(date)) return { error: 'Select a valid attendance date.' };
   try {
     const scope = await authorize(input, 'attendance');
-    const [members, branchesRes] = await Promise.all([
-      listMembers(scope, 'attendance') as Promise<RosterMember[]>,
-      scope.admin.from('club_branches').select('id, name').eq('club_id', scope.clubId),
-    ]);
-    if (branchesRes.error) throw branchesRes.error;
-    const branchNameMap = new Map((branchesRes.data || []).map((b: any) => [b.id, b.name]));
-    members.forEach(m => {
-      m.branch_name = m.branch_id ? (branchNameMap.get(m.branch_id) || null) : null;
-    });
-    const branchName = scope.branchId ? (branchNameMap.get(scope.branchId) || 'Assigned Dojo') : 'All Club Dojos';
+    const { members, branchName } = await loadScopedRoster(scope);
     const memberBranches = new Map(members.map(member => [member.id, member.branch_id]));
     const marks: Record<string, AttendanceStatus> = {};
     const timestamps: Record<string, AttendanceTimestamps> = {};
