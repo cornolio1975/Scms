@@ -100,6 +100,7 @@ export default function MembersDirectory({
   const [guardianRelationships, setGuardianRelationships] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // Add Guardian Modal state
   const [isAddGuardianModalOpen, setIsAddGuardianModalOpen] = useState(false);
@@ -107,8 +108,16 @@ export default function MembersDirectory({
 
   const supabase = createClient();
 
-  const currentClubId = clubId || activeClub?.id;
-  const currentBranchId = branchId !== undefined ? branchId : activeBranch?.id;
+  const isBranchManager = ['BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(activeRole);
+  const selectedClubId = clubId || activeClub?.id;
+  const assignedBranch = isBranchManager ? currentUser?.roles.find(role =>
+    role.role === activeRole && role.clubId && role.branchId && (!selectedClubId || role.clubId === selectedClubId)
+  ) : undefined;
+  const currentClubId = selectedClubId || assignedBranch?.clubId;
+  const visibleBranchId = branchId ?? (activeBranch?.clubId === currentClubId ? activeBranch?.id : undefined);
+  const currentBranchId = isBranchManager && (!visibleBranchId || visibleBranchId === '__ALL__') && assignedBranch
+    ? assignedBranch.branchId
+    : visibleBranchId;
 
   // Roles the current operator is allowed to assign
   const ALL_ROLE_OPTIONS = [
@@ -121,14 +130,11 @@ export default function MembersDirectory({
     { val: 'CLUB_ADMIN', label: 'Club Admin' },
   ];
   const BRANCH_MANAGER_ASSIGNABLE = ['MEMBER', 'ATHLETE', 'PARENT', 'COACH', 'VOLUNTEER'];
-  const isBranchManager = activeRole === 'BRANCH_MANAGER';
   const roleOptions = isBranchManager
     ? ALL_ROLE_OPTIONS.filter(r => BRANCH_MANAGER_ASSIGNABLE.includes(r.val))
     : ALL_ROLE_OPTIONS;
   const assignable = roleOptions.map(r => r.val);
-  const operatorBranchId = isBranchManager
-    ? (branchId || activeBranch?.id)
-    : (currentBranchId === '__ALL__' ? undefined : currentBranchId);
+  const operatorBranchId = currentBranchId === '__ALL__' ? undefined : currentBranchId;
 
   // Branch Name helper
   const getBranchName = useCallback((bId?: string) => {
@@ -231,7 +237,10 @@ export default function MembersDirectory({
 
   // Fetch Members
   const fetchMembers = useCallback(async () => {
+    setLoadError('');
     if (!currentClubId) {
+      setMembers([]);
+      setLoadError('Select your assigned club to load the directory.');
       setLoading(false);
       return;
     }
@@ -336,57 +345,68 @@ export default function MembersDirectory({
           params.set('branchId', currentBranchId);
         }
         const membersRes = await fetch(`/api/admin/members?${params.toString()}`);
-        if (membersRes.ok) {
-          const membersJson = await membersRes.json();
-          const dbMembers: any[] = membersJson.members || [];
-          dbMembers.forEach((m: any) => {
-            const sport = m.sport_data || {};
-            const emergency = m.emergency_contact || {};
-            const beltRank =
-              sport.beltRank || sport.rankName || sport.kyu || 'White Belt / Novice';
-            uniqueMembersMap.set(m.id, {
-              id: m.id,
-              memberNo: m.member_no,
-              profileId: m.profile_id || undefined,
-              clubId: m.club_id,
-              branchId: m.branch_id || undefined,
-              fullName: m.full_name,
-              gender: m.gender || 'Male',
-              dob: m.date_of_birth || undefined,
-              idType: m.id_type || undefined,
-              icPassport: m.ic_passport || undefined,
-              nationality: m.nationality || 'Malaysian',
-              email: m.email || undefined,
-              phone: m.phone || undefined,
-              address: m.address_line_1 || undefined,
-              postcode: m.postcode || undefined,
-              city: m.city || undefined,
-              state: m.state || undefined,
-              country: m.country || undefined,
-              guardianName: m.guardian_name || emergency.name || undefined,
-              guardianPhone: m.guardian_phone || emergency.phone || undefined,
-              emergencyContactName: emergency.name || m.guardian_name || undefined,
-              emergencyContactPhone: emergency.phone || m.guardian_phone || undefined,
-              status:
-                m.status && String(m.status).toUpperCase() === 'INACTIVE'
-                  ? 'Inactive'
-                  : 'Active',
-              notes: m.notes || m.medical_notes || undefined,
-              medicalNotes: m.medical_notes || m.notes || undefined,
-              assignedCoachName:
-                sport.assignedCoachName || sport.instructor || 'Club Coach',
-              sportData: {
-                ...sport,
-                beltRank,
-              },
-              isAthlete: true,
-              roles: ['MEMBER', 'ATHLETE'],
-              sourceTable: 'members',
-            });
-          });
+        if (!membersRes.ok) {
+          const result = await membersRes.json().catch(() => ({}));
+          const error = membersRes.status < 500 && typeof result.error === 'string'
+            ? result.error
+            : 'Unable to load members and athletes. Please try again.';
+          setLoadError(error);
+          setLoading(false);
+          return;
         }
+        const membersJson = await membersRes.json();
+        if (!Array.isArray(membersJson.members)) throw new Error('Invalid members response');
+        const dbMembers: any[] = membersJson.members;
+        dbMembers.forEach((m: any) => {
+          const sport = m.sport_data || {};
+          const emergency = m.emergency_contact || {};
+          const beltRank =
+            sport.beltRank || sport.rankName || sport.kyu || 'White Belt / Novice';
+          uniqueMembersMap.set(m.id, {
+            id: m.id,
+            memberNo: m.member_no,
+            profileId: m.profile_id || undefined,
+            clubId: m.club_id,
+            branchId: m.branch_id || undefined,
+            fullName: m.full_name,
+            gender: m.gender || 'Male',
+            dob: m.date_of_birth || undefined,
+            idType: m.id_type || undefined,
+            icPassport: m.ic_passport || undefined,
+            nationality: m.nationality || 'Malaysian',
+            email: m.email || undefined,
+            phone: m.phone || undefined,
+            address: m.address_line_1 || undefined,
+            postcode: m.postcode || undefined,
+            city: m.city || undefined,
+            state: m.state || undefined,
+            country: m.country || undefined,
+            guardianName: m.guardian_name || emergency.name || undefined,
+            guardianPhone: m.guardian_phone || emergency.phone || undefined,
+            emergencyContactName: emergency.name || m.guardian_name || undefined,
+            emergencyContactPhone: emergency.phone || m.guardian_phone || undefined,
+            status:
+              m.status && String(m.status).toUpperCase() === 'INACTIVE'
+                ? 'Inactive'
+                : 'Active',
+            notes: m.notes || m.medical_notes || undefined,
+            medicalNotes: m.medical_notes || m.notes || undefined,
+            assignedCoachName:
+              sport.assignedCoachName || sport.instructor || 'Club Coach',
+            sportData: {
+              ...sport,
+              beltRank,
+            },
+            isAthlete: true,
+            roles: ['MEMBER', 'ATHLETE'],
+            sourceTable: 'members',
+          });
+        });
       } catch (err) {
         console.error('Error fetching authoritative members:', err);
+        setLoadError('Unable to load members and athletes. Please try again.');
+        setLoading(false);
+        return;
       }
     }
 
@@ -1430,6 +1450,17 @@ export default function MembersDirectory({
           <div className="w-10 h-10 border-4 border-[#0284C7] border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="text-xs font-semibold text-slate-500">Loading Members & Athletes Data...</p>
         </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 text-sm">
+        <p role="alert">{loadError}</p>
+        <button type="button" className="font-semibold text-sky-800" onClick={() => void fetchMembers()}>
+          Try again
+        </button>
       </div>
     );
   }
