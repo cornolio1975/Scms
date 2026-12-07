@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Award, CalendarCheck2, GitBranch, Save, Users } from 'lucide-react';
 import { loadDailyAttendance, saveDailyAttendance } from '@/app/actions/club-operations';
 import AttendanceQr from './AttendanceQr';
+import AttendanceFamilyRegistration from './AttendanceFamilyRegistration';
 import { useAuth } from '@/context/AuthContext';
 import { attendanceStatuses, malaysiaDate } from '@/lib/club-operations';
 import type { AttendanceStatus } from '@/types';
@@ -108,6 +109,8 @@ function DailyRoster({
   activeTab: 'attendance' | 'athletes';
   onScopeLoaded: (scope: { key: string; label: string }) => void;
 }) {
+  const { activeRole } = useAuth();
+  const canManageParents = ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(activeRole);
   const [members, setMembers] = useState<Member[]>([]);
   const [authorizedScope, setAuthorizedScope] = useState<{ clubId: string; branchId?: string }>();
   const [scopeLabel, setScopeLabel] = useState<string>('');
@@ -201,6 +204,9 @@ function DailyRoster({
   return (
     <div className="space-y-4">
       {qr}
+      {activeTab === 'attendance' && authorizedScope && canManageParents && (
+        <AttendanceFamilyRegistration clubId={authorizedScope.clubId} members={members} />
+      )}
       {/* Live Summary KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
