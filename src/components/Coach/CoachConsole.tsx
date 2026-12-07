@@ -169,13 +169,6 @@ function DailyRoster({
       clubId={authorizedScope.clubId}
       branchId={authorizedScope.branchId}
       scopeLabel={scopeLabel}
-      onRefresh={() => {
-        setError('');
-        setNotice('');
-        setLoading(true);
-        setAttempt(value => value + 1);
-      }}
-      refreshDisabled={saving || Object.keys(changes).length > 0}
     />
   );
   if (loading) return <p role="status" className="text-sm text-slate-600">Loading roster…</p>;

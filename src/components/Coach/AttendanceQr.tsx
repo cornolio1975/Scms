@@ -5,12 +5,10 @@ import { QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
 import { getAttendanceQr } from '@/app/actions/attendance-qr';
 
-export default function AttendanceQr({ clubId, branchId, scopeLabel, onRefresh, refreshDisabled }: {
+export default function AttendanceQr({ clubId, branchId, scopeLabel }: {
   clubId: string;
   branchId?: string;
   scopeLabel: string;
-  onRefresh: () => void;
-  refreshDisabled: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [qr, setQr] = useState<{ image: string; url: string }>();
@@ -37,15 +35,10 @@ export default function AttendanceQr({ clubId, branchId, scopeLabel, onRefresh, 
 
   return (
     <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={generate} disabled={pending}
-          className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
-          <QrCode size={16} /> {pending ? 'Loading…' : 'Show permanent attendance QR'}
-        </button>
-        <button type="button" onClick={onRefresh} disabled={refreshDisabled} className="px-2 py-2 text-sm font-semibold text-sky-800 disabled:opacity-60">
-          Refresh roster
-        </button>
-      </div>
+      <button type="button" onClick={generate} disabled={pending}
+        className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
+        <QrCode size={16} /> {pending ? 'Loading…' : 'Show permanent attendance QR'}
+      </button>
       {qr && (
         <div className="flex flex-wrap items-center gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
