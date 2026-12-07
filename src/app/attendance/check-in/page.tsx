@@ -4,6 +4,7 @@ import { createPrivilegedClient } from '@/utils/supabase/privileged-client';
 import { createClient } from '@/utils/supabase/server';
 import CheckInForm from './CheckInForm';
 import AttendanceSignIn from './AttendanceSignIn';
+import FamilyAttendance from './FamilyAttendance';
 
 export const metadata: Metadata = {
   title: 'Attendance | SCMS',
@@ -32,11 +33,19 @@ export default async function CheckInPage({ searchParams }: { searchParams: Prom
     <main className="mx-auto max-w-md px-5 py-14">
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm">
         <h1 className="text-2xl font-bold">Attendance check-in and check-out</h1>
-        {!valid ? <p>This attendance link is invalid. Ask your coach for the current QR code.</p> :
-          user && (user.app_metadata?.must_change_password || user.user_metadata?.temp_password) ?
-            <p>Update your temporary password in SCMS before recording attendance, or ask your branch manager for help.</p> :
-          user ? <CheckInForm code={code} canAssist={canAssist} /> :
-          <AttendanceSignIn />}
+        {!valid ? <p>This attendance link is invalid. Ask your coach for the current QR code.</p> : (
+          <>
+            <FamilyAttendance code={code} initiallyOpen={!user} />
+            {user && (user.app_metadata?.must_change_password || user.user_metadata?.temp_password) ?
+              <p>Update your temporary password in SCMS before recording student or staff attendance.</p> :
+              user ? <CheckInForm code={code} canAssist={canAssist} /> : (
+                <details>
+                  <summary className="cursor-pointer font-semibold text-sky-800">Student or staff sign-in</summary>
+                  <div className="mt-3"><AttendanceSignIn /></div>
+                </details>
+              )}
+          </>
+        )}
       </section>
     </main>
   );
