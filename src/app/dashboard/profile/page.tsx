@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/utils/supabase/client';
+import { avatarPreview } from '@/lib/avatar-reference';
+import { uploadProfileAvatar } from '@/lib/upload-avatar';
 import {
   User as UserIcon,
   Mail,
@@ -172,35 +174,9 @@ export default function ProfilePage() {
     setFeedback(null);
 
     try {
-      let finalAvatarUrl = avatarUrl;
-
-      // If photo was changed to a data URL, upload to storage
-      if (avatarUrl && avatarUrl.startsWith('data:') && currentUser) {
-        try {
-          const supabase = createClient();
-          const res = await fetch(avatarUrl);
-          const blob = await res.blob();
-          const fileName = `${currentUser.id}/avatar_${Date.now()}.jpg`;
-
-          const { data: uploadData, error: uploadErr } = await supabase.storage
-            .from('avatars')
-            .upload(fileName, blob, {
-              upsert: true,
-              contentType: 'image/jpeg',
-            });
-
-          if (!uploadErr && uploadData) {
-            const { data: publicUrlData } = supabase.storage
-              .from('avatars')
-              .getPublicUrl(uploadData.path);
-            if (publicUrlData?.publicUrl) {
-              finalAvatarUrl = publicUrlData.publicUrl;
-            }
-          }
-        } catch (uploadErr) {
-          console.warn('Storage upload error:', uploadErr);
-        }
-      }
+      const finalAvatarUrl = avatarUrl.startsWith('data:') && currentUser
+        ? await uploadProfileAvatar(avatarUrl, currentUser.id)
+        : avatarUrl;
 
       const success = await updateProfile({
         fullName,
@@ -559,8 +535,8 @@ export default function ProfilePage() {
 
           <div className="flex flex-col sm:flex-row items-center gap-8 p-6 rounded-2xl bg-slate-50 border border-slate-200">
             <div className="relative w-36 h-36 rounded-full border-4 border-white shadow-lg bg-slate-200 overflow-hidden flex items-center justify-center shrink-0">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+              {avatarPreview(avatarUrl, currentUser?.id) ? (
+                <img src={avatarPreview(avatarUrl, currentUser?.id)} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
                 <UserIcon size={56} className="text-slate-400" />
               )}

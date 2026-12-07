@@ -2,7 +2,7 @@
 
 import { clubOperationUuidPattern } from '@/lib/club-operations';
 import { resolveAuthorizedScope, ScopeAuthorizationError } from '@/lib/server/athlete-data-scope';
-import { attendancePhotoBucket, attendancePhotoPath, trustedProfilePhoto } from '@/lib/server/member-photos';
+import { attendancePhotoBucket, attendancePhotoPath } from '@/lib/server/member-photos';
 import { createPrivilegedClient } from '@/utils/supabase/privileged-client';
 import { createClient } from '@/utils/supabase/server';
 
@@ -42,8 +42,6 @@ type Candidate = {
   branch_id: string | null;
   full_name: string;
   branch_name: string;
-  avatar_url: string | null;
-  avatar_owner: string | null;
   can_link_parent: boolean;
 };
 
@@ -107,7 +105,7 @@ export async function findAttendanceStudents(input: ScanInput) {
     return {
       id: candidate.member_id, name: candidate.full_name, branch: candidate.branch_name,
       gender: genders.get(candidate.member_id) as string | undefined,
-      photo: photo.data?.signedUrl || trustedProfilePhoto(candidate.avatar_url, candidate.avatar_owner),
+      photo: photo.data?.signedUrl || null,
       canLinkParent: candidate.can_link_parent,
     };
   }));
