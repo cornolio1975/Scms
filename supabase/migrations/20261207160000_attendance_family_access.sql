@@ -1,4 +1,4 @@
-CREATE FUNCTION public.scms_save_attendance_family_access(
+CREATE OR REPLACE FUNCTION public.scms_save_attendance_family_access(
   p_actor uuid, p_club uuid, p_branch uuid, p_name text, p_email text,
   p_phone text, p_ic_last4 text, p_hash text, p_children uuid[],
   p_replace_code boolean, p_replace_children boolean
