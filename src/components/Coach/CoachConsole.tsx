@@ -18,7 +18,6 @@ type Member = {
   branch_name?: string | null;
   full_name: string;
   member_no: string;
-  is_athlete?: boolean;
   sport_data?: Record<string, any> | null;
 };
 
@@ -33,6 +32,8 @@ export default function CoachConsole({ clubId, branchId }: CoachConsoleProps) {
   const { activeClub, activeBranch } = useAuth();
   const resolvedClubId = clubId || activeClub?.id;
   const resolvedBranchId = branchId === '__ALL__' ? undefined : branchId || activeBranch?.id;
+  const scopeKey = JSON.stringify([resolvedClubId, resolvedBranchId]);
+  const [loadedScope, setLoadedScope] = useState<{ key: string; label: string }>();
   const [date, setDate] = useState(malaysiaDate);
   const [consoleTab, setConsoleTab] = useState<'attendance' | 'athletes'>('attendance');
 
@@ -44,8 +45,7 @@ export default function CoachConsole({ clubId, branchId }: CoachConsoleProps) {
             <Award size={23} className="text-sky-700" /> Coach Console &amp; Attendance
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            {activeClub ? `${activeClub.displayName || activeClub.name}` : 'Select a club'}
-            {activeBranch && branchId !== '__ALL__' ? ` • ${activeBranch.name}` : ' • All Club Dojos'}
+            {loadedScope?.key === scopeKey ? loadedScope.label : 'Daily roster'}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -80,15 +80,16 @@ export default function CoachConsole({ clubId, branchId }: CoachConsoleProps) {
           </label>
         </div>
       </header>
-      {resolvedClubId && date ? (
+      {date ? (
         <DailyRoster
           key={JSON.stringify([resolvedClubId, resolvedBranchId, date])}
           clubId={resolvedClubId}
           branchId={resolvedBranchId}
           date={date}
           activeTab={consoleTab}
+          onScopeLoaded={setLoadedScope}
         />
-      ) : <p className="text-sm text-slate-600">{resolvedClubId ? 'Select a date.' : 'Select a club to view attendance.'}</p>}
+      ) : <p className="text-sm text-slate-600">Select a date.</p>}
     </section>
   );
 }
@@ -98,13 +99,16 @@ function DailyRoster({
   branchId,
   date,
   activeTab,
+  onScopeLoaded,
 }: {
-  clubId: string;
+  clubId?: string;
   branchId?: string;
   date: string;
   activeTab: 'attendance' | 'athletes';
+  onScopeLoaded: (scope: { key: string; label: string }) => void;
 }) {
   const [members, setMembers] = useState<Member[]>([]);
+  const [authorizedScope, setAuthorizedScope] = useState<{ clubId: string; branchId?: string }>();
   const [scopeLabel, setScopeLabel] = useState<string>('');
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
   const [changes, setChanges] = useState<Record<string, AttendanceStatus>>({});
@@ -122,9 +126,12 @@ function DailyRoster({
         const result = await loadDailyAttendance({ clubId, branchId }, date);
         if (cancelled) return;
         if ('members' in result) {
+          setAuthorizedScope({ clubId: result.clubId, branchId: result.branchId });
           setMembers(result.members);
           setMarks(result.marks);
-          setScopeLabel(`${result.clubName} • ${result.branchName}`);
+          const label = `${result.clubName} • ${result.branchName}`;
+          setScopeLabel(label);
+          onScopeLoaded({ key: JSON.stringify([clubId, branchId]), label });
         } else setError(result.error);
       } catch {
         if (!cancelled) setError('Unable to load the roster. Please try again.');
@@ -134,14 +141,15 @@ function DailyRoster({
     }
     void load();
     return () => { cancelled = true; };
-  }, [clubId, branchId, date, attempt]);
+  }, [clubId, branchId, date, attempt, onScopeLoaded]);
 
   async function save() {
+    if (!authorizedScope) return;
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      const result = await saveDailyAttendance({ clubId, branchId }, date, changes);
+      const result = await saveDailyAttendance(authorizedScope, date, changes);
       if ('saved' in result) {
         setMarks(previous => ({ ...previous, ...changes }));
         setChanges({});

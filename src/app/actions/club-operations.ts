@@ -1,12 +1,13 @@
 'use server';
 
 import { createClient } from '@/utils/supabase/server';
-import { getServiceAdminClient, resolveAuthorizedScope, ScopeAuthorizationError } from '@/lib/server/athlete-data-scope';
+import { createPrivilegedClient } from '@/utils/supabase/privileged-client';
+import { resolveAuthorizedScope, ScopeAuthorizationError } from '@/lib/server/athlete-data-scope';
 import { attendanceStatuses, malaysiaDate, paymentMethods } from '@/lib/club-operations';
 import type { Collection, PaymentMethod } from '@/lib/club-operations';
 import type { AttendanceStatus } from '@/types';
 
-type Scope = { clubId: string; branchId?: string };
+type Scope = { clubId?: string; branchId?: string };
 type Purpose = 'attendance' | 'collection';
 type Failure = { error: string };
 type RosterMember = {
@@ -15,7 +16,6 @@ type RosterMember = {
   branch_name?: string | null;
   full_name: string;
   member_no: string;
-  is_athlete?: boolean;
   sport_data?: Record<string, any> | null;
 };
 type PaymentMember = RosterMember & { phone: string | null; guardian_phone: string | null };
@@ -27,13 +27,35 @@ async function authorize(input: Scope, purpose: Purpose) {
   const client = await createClient();
   const { data: { user } } = await client.auth.getUser();
   if (!user) throw new ScopeAuthorizationError(401, 'UNAUTHENTICATED', 'Please sign in again.');
-  const admin = getServiceAdminClient();
+  const admin = createPrivilegedClient();
+  if (!admin) throw new Error('Supabase server credentials are unavailable');
+  let { clubId: requestedClub, branchId: requestedBranch } = input;
+  const attendanceRoles = ['COACH', 'ASSISTANT_COACH', 'STAFF'];
+  if (purpose === 'attendance' && (!requestedClub || !requestedBranch)) {
+    const { data: assignments, error } = await client.from('user_roles')
+      .select('role, club_id, branch_id').eq('user_id', user.id).order('granted_at');
+    if (error) throw error;
+    const eligible = assignments.filter(r => r.club_id &&
+      (!requestedClub || r.club_id === requestedClub) &&
+      (!requestedBranch || r.branch_id === requestedBranch) &&
+      ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN', ...attendanceRoles].includes(r.role));
+    const hasClubAccess = assignments.some(r => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(r.role))
+      || eligible.some(r => !r.branch_id && ['CLUB_ADMIN', 'CLUB_CO_ADMIN', ...attendanceRoles].includes(r.role));
+    if (!requestedClub || !hasClubAccess) {
+      const assigned = eligible.find(r => r.branch_id) || eligible[0];
+      requestedClub ||= assigned?.club_id || undefined;
+      requestedBranch ||= assigned?.branch_id || undefined;
+    }
+    if (!requestedClub) {
+      throw new ScopeAuthorizationError(400, 'CLUB_REQUIRED', 'Select an assigned club to view attendance.');
+    }
+  }
   const scope = await resolveAuthorizedScope({
     adminClient: admin,
     userId: user.id,
-    clubId: input.clubId,
-    branchId: input.branchId,
-    additionalRoles: purpose === 'attendance' ? ['COACH', 'ASSISTANT_COACH', 'STAFF'] : ['FINANCE'],
+    clubId: requestedClub,
+    branchId: requestedBranch,
+    additionalRoles: purpose === 'attendance' ? attendanceRoles : ['FINANCE'],
   });
   const clubId = scope.targetClub.id;
   const branchId = scope.targetBranch?.id;
@@ -46,7 +68,7 @@ function memberQuery(scope: Authorized, purpose: Purpose) {
   let query = scope.admin.from('members')
     .select(purpose === 'collection'
       ? 'id, branch_id, full_name, member_no, phone, guardian_phone'
-      : 'id, branch_id, full_name, member_no, is_athlete, sport_data')
+      : 'id, branch_id, full_name, member_no, sport_data')
     .eq('club_id', scope.clubId);
   if (scope.branchId) query = query.eq('branch_id', scope.branchId);
   if (purpose === 'attendance') query = query.in('status', ['Active', 'ACTIVE', 'active']);
@@ -78,6 +100,8 @@ function validDate(date: string) {
 }
 
 export async function loadDailyAttendance(input: Scope, date: string): Promise<Failure | {
+  clubId: string;
+  branchId?: string;
   clubName: string;
   branchName: string;
   members: RosterMember[];
@@ -90,6 +114,7 @@ export async function loadDailyAttendance(input: Scope, date: string): Promise<F
       listMembers(scope, 'attendance') as Promise<RosterMember[]>,
       scope.admin.from('club_branches').select('id, name').eq('club_id', scope.clubId),
     ]);
+    if (branchesRes.error) throw branchesRes.error;
     const branchNameMap = new Map((branchesRes.data || []).map((b: any) => [b.id, b.name]));
     members.forEach(m => {
       m.branch_name = m.branch_id ? (branchNameMap.get(m.branch_id) || null) : null;
@@ -107,7 +132,7 @@ export async function loadDailyAttendance(input: Scope, date: string): Promise<F
       for (const row of data) {
         if (memberBranches.get(row.member_id) === row.branch_id) marks[row.member_id] = row.status;
       }
-      if (data.length < size) return { clubName: scope.clubName, branchName, members, marks };
+      if (data.length < size) return { clubId: scope.clubId, branchId: scope.branchId, clubName: scope.clubName, branchName, members, marks };
     }
   } catch (error) {
     return issue(error, 'Unable to load attendance. Please try again.');
