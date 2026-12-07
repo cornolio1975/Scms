@@ -41,7 +41,6 @@ type Candidate = {
   club_id: string;
   branch_id: string | null;
   full_name: string;
-  member_no: string;
   branch_name: string;
   avatar_url: string | null;
   avatar_owner: string | null;
@@ -107,7 +106,7 @@ export async function findAttendanceStudents(input: ScanInput) {
     const photo = await result.admin.storage.from(attendancePhotoBucket).createSignedUrl(path, 180);
     return {
       id: candidate.member_id, name: candidate.full_name, branch: candidate.branch_name,
-      memberNumber: candidate.member_no, gender: genders.get(candidate.member_id) as string | undefined,
+      gender: genders.get(candidate.member_id) as string | undefined,
       photo: photo.data?.signedUrl || trustedProfilePhoto(candidate.avatar_url, candidate.avatar_owner),
       canLinkParent: candidate.can_link_parent,
     };
