@@ -1,5 +1,7 @@
 import type { AttendanceStatus } from '@/types';
 
+export const clubOperationUuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
 export const attendanceStatuses: AttendanceStatus[] = ['Present', 'Absent', 'Late', 'Excused'];
 export const paymentMethods = ['Cash', 'DuitNow QR', 'Bank Transfer', 'FPX', 'Credit Card'] as const;
 
