@@ -1,21 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { avatarObjectPath } from '@/lib/avatar-reference';
 
 export const attendancePhotoBucket = 'attendance-photos';
 export const attendancePhotoPath = (clubId: string, memberId: string) => `${clubId}/${memberId}.jpg`;
-
-export function trustedProfilePhoto(avatar: string | null | undefined, owner: string | null) {
-  if (!avatar || !owner) return null;
-  if (avatar.length <= 1_000_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(avatar)) return avatar;
-  try {
-    const url = new URL(avatar);
-    const configured = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '');
-    if (url.origin === configured.origin &&
-        url.pathname.startsWith(`/storage/v1/object/public/avatars/${owner}/`)) return url.href;
-  } catch {
-    // Only show photos from the configured project or a stored raster image.
-  }
-  return null;
-}
 
 type ScopedMember = { id: string; club_id: string; profile_id?: string | null };
 
@@ -29,12 +16,22 @@ export async function getScopedMemberPhotos(admin: SupabaseClient, members: Scop
     if (profiles.error) continue;
     const byId = new Map(profiles.data.map(profile => [profile.id, profile]));
     const paths = new Map<string, string>();
+    const avatarPaths = new Map<string, string[]>();
     for (const member of batch) {
       const profile = byId.get(member.profile_id || member.id);
       if (profile?.photo_visibility === 'PRIVATE' && profile.id !== viewerId) continue;
-      const photo = profile && trustedProfilePhoto(profile.avatar_url, profile.id);
-      if (photo) photos.set(member.id, photo);
+      if (profile && (profile.id === viewerId || ['PUBLIC', 'CLUB_ONLY'].includes(profile.photo_visibility))) {
+        const avatarPath = avatarObjectPath(profile.avatar_url, profile.id);
+        if (avatarPath) avatarPaths.set(avatarPath, [...(avatarPaths.get(avatarPath) ?? []), member.id]);
+      }
       paths.set(attendancePhotoPath(member.club_id, member.id), member.id);
+    }
+    if (avatarPaths.size) {
+      const signedAvatars = await admin.storage.from('avatars').createSignedUrls([...avatarPaths.keys()], 180);
+      for (const image of signedAvatars.data ?? []) {
+        if (!image.path || !image.signedUrl) continue;
+        for (const id of avatarPaths.get(image.path) ?? []) photos.set(id, image.signedUrl);
+      }
     }
     if (!paths.size) continue;
     const signed = await admin.storage.from(attendancePhotoBucket).createSignedUrls([...paths.keys()], 900);

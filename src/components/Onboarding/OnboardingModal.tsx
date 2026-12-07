@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { createClient } from '@/utils/supabase/client';
+import { avatarPreview } from '@/lib/avatar-reference';
+import { uploadProfileAvatar } from '@/lib/upload-avatar';
 import {
   User,
   ShieldCheck,
@@ -214,35 +215,9 @@ export default function OnboardingModal({ forceOpen = false, onComplete }: Onboa
     setLoading(true);
 
     try {
-      let finalAvatarUrl = avatarUrl;
-
-      // If avatar is a base64 string and user is authenticated, upload to Supabase storage
-      if (avatarUrl && avatarUrl.startsWith('data:') && currentUser) {
-        try {
-          const supabase = createClient();
-          const res = await fetch(avatarUrl);
-          const blob = await res.blob();
-          const fileName = `${currentUser.id}/avatar_${Date.now()}.jpg`;
-
-          const { data: uploadData, error: uploadErr } = await supabase.storage
-            .from('avatars')
-            .upload(fileName, blob, {
-              upsert: true,
-              contentType: 'image/jpeg',
-            });
-
-          if (!uploadErr && uploadData) {
-            const { data: publicUrlData } = supabase.storage
-              .from('avatars')
-              .getPublicUrl(uploadData.path);
-            if (publicUrlData?.publicUrl) {
-              finalAvatarUrl = publicUrlData.publicUrl;
-            }
-          }
-        } catch (uploadException) {
-          console.warn('Storage upload fallback:', uploadException);
-        }
-      }
+      const finalAvatarUrl = avatarUrl.startsWith('data:') && currentUser
+        ? await uploadProfileAvatar(avatarUrl, currentUser.id)
+        : avatarUrl;
 
       // Submit to Onboarding API
       const response = await fetch('/api/user/onboarding', {
@@ -561,8 +536,8 @@ export default function OnboardingModal({ forceOpen = false, onComplete }: Onboa
                   <div className="flex flex-col sm:flex-row items-center gap-6 p-4 rounded-xl bg-slate-50 border border-slate-200">
                     {/* Avatar Preview */}
                     <div className="relative w-28 h-28 rounded-full border-4 border-white shadow-md bg-slate-200 overflow-hidden flex items-center justify-center shrink-0">
-                      {avatarUrl ? (
-                        <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                      {avatarPreview(avatarUrl, currentUser?.id) ? (
+                        <img src={avatarPreview(avatarUrl, currentUser?.id)} alt="Avatar" className="w-full h-full object-cover" />
                       ) : (
                         <User size={48} className="text-slate-400" />
                       )}
