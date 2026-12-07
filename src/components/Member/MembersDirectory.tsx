@@ -1,5 +1,8 @@
 'use client';
 
+import MemberPhotoEditor from './MemberPhotoEditor';
+import { clubOperationUuidPattern } from '@/lib/club-operations';
+
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/utils/supabase/client';
@@ -1538,6 +1541,9 @@ export default function MembersDirectory({
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs">
           <form id="inline-edit-member-form" onSubmit={handleEditMemberSubmit} className="space-y-4">
             <div className={editPanelTab === 'profile' ? 'space-y-4' : 'hidden'}>
+              {editPanelTab === 'profile' && clubOperationUuidPattern.test(editingMember.id) && (
+                <MemberPhotoEditor memberId={editingMember.id} gender={editingMember.gender} />
+              )}
         {/* 1. Basic Bio */}
         <div>
           <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Full Name</label>

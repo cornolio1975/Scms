@@ -2,7 +2,7 @@
 
 import { clubOperationUuidPattern } from '@/lib/club-operations';
 import { resolveAuthorizedScope, ScopeAuthorizationError } from '@/lib/server/athlete-data-scope';
-import { attendancePhotoBucket, attendancePhotoPath } from '@/lib/server/member-photos';
+import { attendancePhotoBucket, attendancePhotoPath, readMemberPhoto } from '@/lib/server/member-photos';
 import { createPrivilegedClient } from '@/utils/supabase/privileged-client';
 import { createClient } from '@/utils/supabase/server';
 
@@ -133,13 +133,8 @@ export async function recordAttendanceWithQr(input: ScanInput, memberId: string,
 
 export async function saveAttendancePhoto(input: ScanInput, memberId: string, formData: FormData) {
   if (input.mode !== 'staff') return { error: 'This action requires staff assistance.' };
-  const photo = formData.get('photo');
-  if (!(photo instanceof File) || photo.type !== 'image/jpeg' || photo.size < 4 || photo.size > 700000) {
-    return { error: 'Choose a JPEG photo under 700 KB.' };
-  }
-  const bytes = new Uint8Array(await photo.arrayBuffer());
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
-    bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) return { error: 'Choose a valid JPEG photo.' };
+  const bytes = await readMemberPhoto(formData.get('photo'));
+  if (!bytes) return { error: 'Choose a valid JPEG photo under 700 KB.' };
 
   const result = await runScan(input, 'photo', memberId);
   if ('error' in result) return { error: result.error || 'Could not verify photo access.' };

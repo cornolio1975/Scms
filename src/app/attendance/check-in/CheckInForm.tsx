@@ -6,6 +6,7 @@ import {
   findAttendanceStudents, linkAttendanceParent, recordAttendanceWithQr, saveAttendancePhoto,
 } from '@/app/actions/attendance-qr';
 import type { AttendanceMode } from '@/app/actions/attendance-qr';
+import { memberPhotoFile } from '@/lib/member-photo-file';
 import { collectionDate } from '@/lib/club-operations';
 
 type LookupResult = Awaited<ReturnType<typeof findAttendanceStudents>>;
@@ -14,26 +15,6 @@ type Response = { error?: string; message?: string; checkedInAt?: string | null;
 const primary = 'rounded-lg bg-sky-700 px-4 py-2 font-semibold text-white disabled:opacity-60';
 const secondary = 'rounded-lg border border-sky-700 px-4 py-2 font-semibold text-sky-800 disabled:opacity-60';
 const inputStyle = 'rounded-lg border border-slate-300 px-3 py-2';
-
-async function photoFile(file: File) {
-  const image = await createImageBitmap(file);
-  try {
-    const ratio = Math.min(1, 640 / Math.max(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * ratio));
-    canvas.height = Math.max(1, Math.round(image.height * ratio));
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Image conversion unavailable');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Invalid image')), 'image/jpeg', 0.82);
-    });
-  } finally {
-    image.close();
-  }
-}
 
 export default function CheckInForm({ code, canAssist }: { code: string; canAssist: boolean }) {
   const [digits, setDigits] = useState('');
@@ -112,7 +93,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
     startTransition(async () => {
       try {
         const form = new FormData();
-        form.set('photo', await photoFile(file), 'attendance.jpg');
+        form.set('photo', await memberPhotoFile(file), 'attendance.jpg');
         const result = await saveAttendancePhoto(scan, selected.id, form);
         if ('photo' in result) {
           setStudents(current => current.map(student =>

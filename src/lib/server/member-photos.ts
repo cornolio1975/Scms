@@ -42,3 +42,13 @@ export async function getScopedMemberPhotos(admin: SupabaseClient, members: Scop
   }
   return photos;
 }
+
+export async function readMemberPhoto(photo: FormDataEntryValue | null) {
+  if (!(photo instanceof File) || photo.type !== 'image/jpeg' || photo.size < 4 || photo.size > 700000) {
+    return null;
+  }
+  const bytes = new Uint8Array(await photo.arrayBuffer());
+  const valid = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff &&
+    bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
+  return valid ? bytes : null;
+}
