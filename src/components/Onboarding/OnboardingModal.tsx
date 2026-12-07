@@ -80,72 +80,25 @@ export default function OnboardingModal({ forceOpen = false, onComplete }: Onboa
     }
   }, [currentUser, forceOpen]);
 
-  // Load existing data or saved draft
   useEffect(() => {
     if (!currentUser) return;
+    const savedLang = localStorage.getItem('scms_language');
+    if (savedLang === 'en' || savedLang === 'ms') setLang(savedLang);
 
-    // Load language preference
-    const savedLang = localStorage.getItem('scms_language') as 'en' | 'ms';
-    if (savedLang) setLang(savedLang);
-
-    // Check localStorage draft first
-    const draftKey = `scms_onboarding_draft_${currentUser.id}`;
-    const savedDraft = localStorage.getItem(draftKey);
-    let draftData: any = null;
-    if (savedDraft) {
-      try {
-        draftData = JSON.parse(savedDraft);
-      } catch (e) {
-        console.warn('Failed to parse draft', e);
-      }
-    }
-
-    setFullName(draftData?.fullName || currentUser.fullName || '');
-    setPhone(draftData?.phone || currentUser.phone || '');
-    setIcPassport(draftData?.icPassport || currentUser.icPassport || '');
-    setResidentialAddress(draftData?.residentialAddress || currentUser.residentialAddress || '');
-    setCity(draftData?.city || '');
-    setState(draftData?.state || '');
-    setPostcode(draftData?.postcode || '');
-    setEmergencyContactName(draftData?.emergencyContactName || currentUser.emergencyContactName || '');
-    setEmergencyContactPhone(draftData?.emergencyContactPhone || currentUser.emergencyContactPhone || '');
-    setRequestedRole(draftData?.requestedRole || currentUser.activeRole || 'MEMBER');
-    setPhotoVisibility(draftData?.photoVisibility || currentUser.photoVisibility || 'CLUB_ONLY');
-    setOtherInfo(draftData?.otherInfo || currentUser.otherInfo || '');
-    setAvatarUrl(draftData?.avatarUrl || currentUser.avatarUrl || '');
+    setFullName(currentUser.fullName || '');
+    setPhone(currentUser.phone || '');
+    setIcPassport(currentUser.icPassport || '');
+    setResidentialAddress(currentUser.residentialAddress || '');
+    setCity('');
+    setState('');
+    setPostcode('');
+    setEmergencyContactName(currentUser.emergencyContactName || '');
+    setEmergencyContactPhone(currentUser.emergencyContactPhone || '');
+    setRequestedRole(currentUser.activeRole || 'MEMBER');
+    setPhotoVisibility(currentUser.photoVisibility || 'CLUB_ONLY');
+    setOtherInfo(currentUser.otherInfo || '');
+    setAvatarUrl(currentUser.avatarUrl || '');
   }, [currentUser]);
-
-  // Auto-save draft on changes
-  const saveDraft = () => {
-    if (!currentUser) return;
-    const draftKey = `scms_onboarding_draft_${currentUser.id}`;
-    const draft = {
-      fullName,
-      phone,
-      icPassport,
-      residentialAddress,
-      city,
-      state,
-      postcode,
-      emergencyContactName,
-      emergencyContactPhone,
-      requestedRole,
-      photoVisibility,
-      otherInfo,
-      avatarUrl,
-    };
-    localStorage.setItem(draftKey, JSON.stringify(draft));
-  };
-
-  useEffect(() => {
-    if (isOpen && currentUser) {
-      saveDraft();
-    }
-  }, [
-    fullName, phone, icPassport, residentialAddress, city, state,
-    postcode, emergencyContactName, emergencyContactPhone,
-    requestedRole, photoVisibility, otherInfo, avatarUrl
-  ]);
 
   // Clean up camera stream on unmount
   useEffect(() => {
@@ -319,10 +272,6 @@ export default function OnboardingModal({ forceOpen = false, onComplete }: Onboa
         throw new Error(result.error || (lang === 'en' ? 'Failed to save profile' : 'Gagal menyimpan profil'));
       }
 
-      // Clear draft
-      if (currentUser) {
-        localStorage.removeItem(`scms_onboarding_draft_${currentUser.id}`);
-      }
 
       setSuccess(true);
       await refreshSession();
@@ -373,7 +322,7 @@ export default function OnboardingModal({ forceOpen = false, onComplete }: Onboa
     visPrivate: lang === 'en' ? 'Strictly Private' : 'Peribadi Sahaja',
     otherSection: lang === 'en' ? '6. Additional Information' : '6. Maklumat Tambahan',
     otherInfoPlaceholder: lang === 'en' ? 'Dietary notes, medical alerts, existing belt grade, or dojo branch...' : 'Nota perubatan, alergi, gred tali pinggang sedia ada, atau dojo pilihan...',
-    draftNotice: lang === 'en' ? 'Incomplete onboarding drafts are saved automatically on this device.' : 'Draf pendaftaran anda disimpan secara automatik pada peranti ini.',
+    draftNotice: lang === 'en' ? 'Finish and submit this form before closing the page.' : 'Lengkapkan dan hantar borang ini sebelum menutup halaman.',
     submitBtn: lang === 'en' ? 'Save & Complete Onboarding' : 'Simpan & Selesaikan Pendaftaran',
     savingBtn: lang === 'en' ? 'Saving Information…' : 'Menyimpan Maklumat…',
     successMsg: lang === 'en' ? 'Onboarding completed successfully! Refreshing workspace...' : 'Pendaftaran berjaya dilengkapkan! Mengemas kini ruang kerja...',

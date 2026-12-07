@@ -386,7 +386,9 @@ class ScmsStore {
     if (typeof window !== 'undefined') {
       try {
         for (const key of Object.keys(localStorage)) {
-          if (key.startsWith('scms_mock_') || key === 'scms_data_version') localStorage.removeItem(key);
+          if (key.startsWith('scms_mock_') || key.startsWith('scms_onboarding_draft_') || key === 'scms_data_version') {
+            localStorage.removeItem(key);
+          }
         }
       } catch {
         // Browser storage can be unavailable when persistence is disabled.
