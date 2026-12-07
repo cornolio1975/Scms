@@ -33,7 +33,8 @@ export async function getAttendanceQr(input: { clubId: string; branchId?: string
   }
 }
 
-type ScanInput = { code: string; digits: string; assisted: boolean };
+export type AttendanceMode = 'self' | 'parent' | 'staff';
+type ScanInput = { code: string; digits: string; mode: AttendanceMode };
 type ScanAction = 'lookup' | 'in' | 'out' | 'photo' | 'link';
 type Candidate = {
   member_id: string;
@@ -49,8 +50,8 @@ type Candidate = {
 
 async function runScan(input: ScanInput, action: ScanAction, memberId?: string, parentEmail?: string) {
   if (!clubOperationUuidPattern.test(input.code) || !/^[0-9]{4}$/.test(input.digits) ||
-    typeof input.assisted !== 'boolean' || (action !== 'lookup' && !clubOperationUuidPattern.test(memberId || ''))) {
-    return { error: 'Enter the last four digits of the student’s registered ID.' };
+    !['self', 'parent', 'staff'].includes(input.mode) || (action !== 'lookup' && !clubOperationUuidPattern.test(memberId || ''))) {
+    return { error: 'Choose an attendance mode and enter four digits.' };
   }
 
   try {
@@ -63,8 +64,8 @@ async function runScan(input: ScanInput, action: ScanAction, memberId?: string, 
 
     const admin = createPrivilegedClient();
     if (!admin) throw new Error('Supabase server credentials are unavailable');
-    const { data, error } = await admin.rpc('scms_qr_attendance_workflow', {
-      p_code: input.code, p_user: user.id, p_digits: input.digits, p_assisted: input.assisted,
+    const { data, error } = await admin.rpc('scms_qr_attendance_workflow_by_mode', {
+      p_code: input.code, p_user: user.id, p_digits: input.digits, p_mode: input.mode,
       p_action: action, p_member: memberId ?? null, p_parent_email: parentEmail ?? null,
     });
     if (error) {
@@ -75,7 +76,9 @@ async function runScan(input: ScanInput, action: ScanAction, memberId?: string, 
     const messages: Record<string, string> = {
       invalid: 'This action is unavailable for your account.',
       unknown_code: 'Ask your coach for your dojo’s permanent attendance QR code.',
-      no_match: 'No eligible student matched. Check the digits or ask staff for help.',
+      no_match: input.mode === 'parent'
+        ? 'No linked child matched. Check your registered IC or phone digits, or ask staff to check the account link.'
+        : 'No eligible student matched. Check the digits or ask staff for help.',
       too_many: 'Too many records matched. Ask the coach to record attendance from the roster.',
       wait: 'Too many attempts. Wait up to five minutes before trying again.',
       existing_mark: 'The coach has already marked this attendance. Ask them if it needs updating.',
@@ -132,7 +135,7 @@ export async function recordAttendanceWithQr(input: ScanInput, memberId: string,
 }
 
 export async function saveAttendancePhoto(input: ScanInput, memberId: string, formData: FormData) {
-  if (!input.assisted) return { error: 'This action requires staff assistance.' };
+  if (input.mode !== 'staff') return { error: 'This action requires staff assistance.' };
   const photo = formData.get('photo');
   if (!(photo instanceof File) || photo.type !== 'image/jpeg' || photo.size < 4 || photo.size > 700000) {
     return { error: 'Choose a JPEG photo under 700 KB.' };
@@ -155,7 +158,7 @@ export async function saveAttendancePhoto(input: ScanInput, memberId: string, fo
 
 export async function linkAttendanceParent(input: ScanInput, memberId: string, parentEmail: string) {
   const email = typeof parentEmail === 'string' ? parentEmail.trim() : '';
-  if (!input.assisted || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (input.mode !== 'staff' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { error: 'Enter the email of the parent’s verified SCMS account.' };
   }
   const result = await runScan(input, 'link', memberId, email);

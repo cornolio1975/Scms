@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import {
   findAttendanceStudents, linkAttendanceParent, recordAttendanceWithQr, saveAttendancePhoto,
 } from '@/app/actions/attendance-qr';
+import type { AttendanceMode } from '@/app/actions/attendance-qr';
 import { collectionDate } from '@/lib/club-operations';
 
 type LookupResult = Awaited<ReturnType<typeof findAttendanceStudents>>;
@@ -36,7 +37,7 @@ async function photoFile(file: File) {
 
 export default function CheckInForm({ code, canAssist }: { code: string; canAssist: boolean }) {
   const [digits, setDigits] = useState('');
-  const [assisted, setAssisted] = useState(canAssist);
+  const [mode, setMode] = useState<AttendanceMode>('self');
   const [pending, startTransition] = useTransition();
   const [lookupError, setLookupError] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
@@ -47,7 +48,8 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
   const digitInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
-  const scan = { code, digits, assisted };
+  const scan = { code, digits, mode };
+  const assisted = mode === 'staff';
   const selected = students.find(student => student.id === selectedId);
   const hasMatches = students.length > 0;
 
@@ -141,29 +143,38 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
   return (
     <>
       <form className="space-y-4" onSubmit={lookup}>
-        {canAssist && (
-          <label className="grid gap-1 text-sm font-medium">
-            Attendance mode
-            <select className={inputStyle} value={assisted ? 'staff' : 'family'} disabled={pending}
-              onChange={event => {
-                setAssisted(event.target.value === 'staff');
-                setDigits('');
-                setLookupError('');
-              }}>
-              <option value="family">Myself or my child</option>
-              <option value="staff">Staff assistance</option>
-            </select>
-          </label>
-        )}
+        <fieldset className="space-y-2" disabled={pending}>
+          <legend className="text-sm font-medium">Attendance mode</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {([
+              ['self', 'Myself'],
+              ['parent', 'My child'],
+              ['staff', 'Staff assistance'],
+            ] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={mode === value}
+                disabled={value === 'staff' && !canAssist}
+                className={`${mode === value ? primary : secondary} min-h-11`}
+                onClick={() => {
+                  if (mode === value) return;
+                  resetAttendance();
+                  setMode(value);
+                }}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
         <label className="grid gap-1 text-sm font-medium">
-          Last four digits of the student’s registered ID
+          {mode === 'parent' ? 'Last four digits of your registered IC or phone number'
+            : mode === 'self' ? 'Last four digits of your registered ID'
+            : 'Last four digits of the student’s registered ID'}
           <input ref={digitInput} className={inputStyle} value={digits} inputMode="numeric" type="password" pattern="[0-9]{4}"
             maxLength={4} autoComplete="off" required disabled={pending}
             onChange={event => setDigits(event.target.value.replace(/[^0-9]/g, '').slice(0, 4))} />
         </label>
         <div className="flex flex-wrap gap-2">
           <button className={`${primary} min-h-11`} type="submit" disabled={pending || digits.length !== 4}>
-            {pending && !hasMatches ? 'Checking…' : 'Find student'}
+            {pending && !hasMatches ? 'Checking…' : mode === 'parent' ? 'Find my children' : mode === 'self' ? 'Find my record' : 'Find student'}
           </button>
           <button type="button" className={`${secondary} min-h-11`} onClick={cancelAttendance} disabled={pending}>
             Cancel
@@ -192,7 +203,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
             </div>
             {students.length > 1 && !receipt?.message && (
               <label className="grid gap-1 text-sm font-medium">
-                Several students match. Choose the correct student.
+                {mode === 'parent' ? 'Choose your child.' : 'Several students match. Choose the correct student.'}
                 <select className={inputStyle} value={selectedId} disabled={pending} onChange={event => {
                   setSelectedId(event.target.value);
                   setReceipt(undefined);
@@ -235,6 +246,14 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
                     <button type="button" disabled={pending} onClick={closeAttendance} className={`${primary} w-full`}>
                       Close
                     </button>
+                    {mode === 'parent' && students.length > 1 && (
+                      <button type="button" className={secondary} onClick={() => {
+                        setReceipt(undefined);
+                        setSelectedId('');
+                      }}>
+                        Choose another child
+                      </button>
+                    )}
                   </div>
                 )}
 
