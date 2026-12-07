@@ -1,5 +1,6 @@
 import { generateTemporaryMemberNumber } from './temporary-member-number';
-import { createClient as createSupabaseAdminClient, SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createPrivilegedClient } from '../../utils/supabase/privileged-client';
 import {
   AthleteWorkbookRowData,
   BranchScopeInfo,
@@ -24,14 +25,11 @@ export class ScopeAuthorizationError extends Error {
 }
 
 export function getServiceAdminClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
+  const client = createPrivilegedClient();
+  if (!client) {
     throw new Error('Server configuration error: Supabase service credentials are not configured.');
   }
-  return createSupabaseAdminClient(url, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  return client;
 }
 
 export interface UserRoleRow {
