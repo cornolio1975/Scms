@@ -25,10 +25,14 @@ function setup({ caller = 'admin', roles = [{ role: 'CLUB_ADMIN', club_id: 'club
 }
 beforeEach(() => vi.clearAllMocks());
 describe('manager account provisioning', () => {
-  it('creates a sign-in account with requested temporary password and reminder', async () => {
+  it('creates a sign-in account with a unique temporary password and reminder', async () => {
     const { admin } = setup();
-    await expect(assignManager(params)).resolves.toEqual({ userId: 'new-manager', accountCreated: true });
-    expect(admin.auth.admin.createUser).toHaveBeenCalledWith(expect.objectContaining({ email: 'manager@example.com', password: 'Password123!', email_confirm: true, user_metadata: { full_name: 'Manager', temp_password: true } }));
+    const result = await assignManager(params);
+    expect(result).toMatchObject({ userId: 'new-manager', accountCreated: true });
+    expect(result.temporaryPassword).toMatch(/^[A-Za-z0-9_-]{32}aA1!$/);
+    expect(admin.auth.admin.createUser).toHaveBeenCalledWith(expect.objectContaining({ email: 'manager@example.com', password: result.temporaryPassword, email_confirm: true, user_metadata: { full_name: 'Manager', temp_password: true } }));
+    setup();
+    expect((await assignManager(params)).temporaryPassword).not.toBe(result.temporaryPassword);
   });
   it('does not reset an existing account password', async () => {
     const { admin } = setup({ profile: { id: 'existing' } });

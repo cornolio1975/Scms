@@ -206,12 +206,12 @@ export default function ClubDetailsWorkspace({
         managerName: member.fullName,
         managerEmail: member.email
       });
-      if (res.error) {
+      if (!res.success) {
         setFeedback({ type: 'error', message: res.error });
       } else {
         setFeedback({
           type: 'success',
-          message: res.accountCreated ? `Manager created. Sign in with ${member.email} and Password123!, then change the password.` : `Successfully assigned ${member.fullName} as Manager for ${branch.name}!`
+          message: res.temporaryPassword ? `Share this temporary password privately with ${member.email}: ${res.temporaryPassword}. They must change it at first sign-in.` : `Successfully assigned ${member.fullName} as Manager for ${branch.name}!`
         });
         setAssignBranchModal({ isOpen: false, branch: null });
         setBranchManagerSearchTerm('');
@@ -1601,7 +1601,7 @@ export default function ClubDetailsWorkspace({
               <label className="block text-sm font-bold">Create and assign branch manager</label>
               <input name="managerName" required placeholder="Full name" className="w-full border rounded-xl p-2" />
               <input name="managerEmail" type="email" required placeholder="Email address" className="w-full border rounded-xl p-2" />
-              <p className="text-xs text-slate-500">New accounts sign in with Password123! and change it after login. Existing accounts keep their password.</p>
+              <p className="text-xs text-slate-500">New accounts receive a unique temporary password to change at first sign-in. Existing accounts keep their password.</p>
               <button disabled={assigningBranchManager} className="bg-sky-600 text-white rounded-xl px-4 py-2">Create / Assign Manager</button>
             </form>
             {/* Search Input */}

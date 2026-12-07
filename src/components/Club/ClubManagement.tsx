@@ -447,7 +447,7 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
       } else {
         setFeedback({
           type: 'success',
-          message: res.accountCreated ? `Manager created. Sign in with ${member.email} and Password123!, then change the password.` : `Successfully appointed ${mgrName} as Manager of ${assignManagerModal.branchName}!`
+          message: res.temporaryPassword ? `Share this temporary password privately with ${member.email}: ${res.temporaryPassword}. They must change it at first sign-in.` : `Successfully appointed ${mgrName} as Manager of ${assignManagerModal.branchName}!`
         });
         setAssignManagerModal({ isOpen: false, branchId: null, branchName: '' });
         setBranchManagerSearchTerm('');
@@ -472,6 +472,7 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
 
     setAssigningOfficialRole(true);
     try {
+      let temporaryPassword: string | undefined;
       const memberName = member.fullName || member.full_name;
 
       if (targetClubId.startsWith('Scms-')) {
@@ -513,6 +514,7 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
         if (!res.success || res.error) {
           throw new Error(res.error || 'Failed to assign official role in database.');
         }
+        if ('temporaryPassword' in res) temporaryPassword = res.temporaryPassword;
       }
 
       setReloadRevision(r => r + 1);
@@ -522,7 +524,9 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
 
       setFeedback({
         type: 'success',
-        message: `Successfully appointed ${memberName} as ${role.replace(/_/g, ' ')}!`
+        message: temporaryPassword
+          ? `Share this temporary password privately with ${member.email}: ${temporaryPassword}. They must change it at first sign-in.`
+          : `Successfully appointed ${memberName} as ${role.replace(/_/g, ' ')}!`
       });
       setAssignOfficialModal({ isOpen: false, member: null });
       setOfficialMemberSearch('');
@@ -2024,7 +2028,7 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
               <label className="block text-sm font-bold">Create and assign branch manager</label>
               <input name="managerName" required placeholder="Full name" className="w-full border rounded-xl p-2" />
               <input name="managerEmail" type="email" required placeholder="Email address" className="w-full border rounded-xl p-2" />
-              <p className="text-xs text-slate-500">New accounts sign in with Password123! and change it after login. Existing accounts keep their password.</p>
+              <p className="text-xs text-slate-500">New accounts receive a unique temporary password to change at first sign-in. Existing accounts keep their password.</p>
               <button disabled={assigningBranchManager} className="bg-sky-600 text-white rounded-xl px-4 py-2">Create / Assign Manager</button>
             </form>
             {/* Search Input */}

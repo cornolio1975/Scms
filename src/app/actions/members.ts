@@ -1,5 +1,6 @@
 'use server';
 
+import { createPrivilegedClient } from '@/utils/supabase/privileged-client';
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
 
@@ -39,7 +40,10 @@ export async function addMemberToClub(formData: FormData) {
   // In a real application, you would use Supabase Admin API to create the user,
   // or insert into a dedicated `club_members` table if they don't need login access yet.
   // For the purpose of this architecture rewrite, we will just search for the profile.
-  const { data: existingProfile } = await supabase.rpc('find_profile_by_email', { search_email: email });
+  const admin = createPrivilegedClient();
+  if (!admin) return { error: 'Member registration is temporarily unavailable.' };
+  const { data: existingProfile } = await admin.from('profiles')
+    .select('id').eq('email', email.trim().toLowerCase()).maybeSingle();
 
   let targetUserId = existingProfile?.id;
 

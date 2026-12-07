@@ -23,13 +23,13 @@ async function authorizeClubAction(opts: { clubId?: string; allowClubAdmin?: boo
   const session = await createClient();
   const { data: { user } } = await session.auth.getUser();
   if (!user) return { ok: false, error: 'Unauthorized: please sign in.' };
+  if (user.app_metadata?.must_change_password || user.user_metadata?.temp_password) {
+    return { ok: false, error: 'Update your temporary password first.' };
+  }
   const db = getAdminClient() || session;
   const { data: roles, error } = await db.from('user_roles').select('role, club_id').eq('user_id', user.id);
   if (error) return { ok: false, error: 'Unable to verify permissions.' };
   if ((roles || []).some((r: any) => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(r.role))) return { ok: true, userId: user.id };
-  if (['svanathan@gmail.com', 'admin@spsportdatasolution.org', 'superadmin@spsportdata.org'].includes(user.email || '')) {
-    return { ok: true, userId: user.id };
-  }
   if (opts.allowClubAdmin && opts.clubId && (roles || []).some((r: any) => ['CLUB_ADMIN', 'CLUB_CO_ADMIN'].includes(r.role) && r.club_id === opts.clubId)) {
     return { ok: true, userId: user.id };
   }
@@ -72,19 +72,35 @@ export async function getPlatformKpisAction() {
  */
 export async function syncAllCloudDataAction() {
   try {
-    const adminClient = getAdminClient();
-    if (!adminClient) {
-      return { success: false, error: 'Database service unavailable' };
+    const session = await createClient();
+    const { data: { user } } = await session.auth.getUser();
+    if (!user || user.app_metadata?.must_change_password || user.user_metadata?.temp_password) {
+      return { success: false, error: 'Sign in with an active account to sync.' };
     }
 
+    const { data: actor, error: actorError } = await session.from('profiles')
+      .select('status').eq('id', user.id).maybeSingle();
+    if (actorError || actor?.status !== 'ACTIVE') {
+      return { success: false, error: 'Sign in with an active account to sync.' };
+    }
+
+    const { data: roles, error: roleError } = await session.from('user_roles')
+      .select('role').eq('user_id', user.id);
+    if (roleError) return { success: false, error: 'Unable to verify permissions.' };
+
+    const isPlatformAdmin = roles?.some(({ role }) => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(role));
+    const db = (isPlatformAdmin ? createPrivilegedClient() : null) ?? session;
     const [clubsRes, branchesRes, membersRes, approvalsRes, profilesRes, rolesRes] = await Promise.all([
-      adminClient.from('clubs').select('*').order('name'),
-      adminClient.from('club_branches').select('*').order('name'),
-      adminClient.from('members').select('*').order('created_at', { ascending: false }),
-      adminClient.from('approval_requests').select('*').order('created_at', { ascending: false }),
-      adminClient.from('profiles').select('*'),
-      adminClient.from('user_roles').select('*'),
+      db.from('clubs').select('*').order('name'),
+      db.from('club_branches').select('*').order('name'),
+      db.from('members').select('*').order('created_at', { ascending: false }),
+      db.from('approval_requests').select('*').order('created_at', { ascending: false }),
+      db.from('profiles').select('*'),
+      db.from('user_roles').select('*'),
     ]);
+    if ([clubsRes, branchesRes, membersRes, approvalsRes, profilesRes, rolesRes].some(result => result.error)) {
+      return { success: false, error: 'Failed to sync cloud data.' };
+    }
 
     const rawClubs = clubsRes.data || [];
     const validClubs = rawClubs.filter((c: any) =>
@@ -105,12 +121,8 @@ export async function syncAllCloudDataAction() {
         userRoles: rolesRes.data || [],
       }
     };
-  } catch (err: any) {
-    console.error('syncAllCloudDataAction error:', err);
-    return {
-      success: false,
-      error: err.message || 'Failed to sync cloud data'
-    };
+  } catch {
+    return { success: false, error: 'Failed to sync cloud data.' };
   }
 }
 
@@ -960,6 +972,17 @@ export async function assignClubOfficialRoleAction(params: {
       return { success: false, error: 'Club ID, target member, and role are required.' };
     }
 
+    const clubOfficialRoles = [
+      'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'COACH', 'ASSISTANT_COACH',
+      'REGISTRATION_OFFICER', 'OFFICIAL', 'SECRETARY', 'TREASURER', 'STAFF',
+    ];
+    if (!clubOfficialRoles.includes(role)) {
+      return { success: false, error: 'Choose a club official role.' };
+    }
+    if (role === 'BRANCH_MANAGER' && !branchId) {
+      return { success: false, error: 'Choose a branch for the branch manager.' };
+    }
+
     if (role === 'BRANCH_MANAGER' && branchId) {
       return await assignBranchManagerAction({
         clubId,
@@ -975,6 +998,12 @@ export async function assignClubOfficialRoleAction(params: {
 
     const adminClient = getAdminClient();
     if (!adminClient) return { success: false, error: 'Database service unavailable.' };
+
+    if (branchId) {
+      const { data: branch, error } = await adminClient.from('club_branches')
+        .select('id').eq('id', branchId).eq('club_id', clubId).maybeSingle();
+      if (error || !branch) return { success: false, error: 'Choose a branch in the selected club.' };
+    }
 
     let resolvedUserId = '';
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) {
@@ -1025,10 +1054,6 @@ export async function assignClubOfficialRoleAction(params: {
       if (insErr) return { success: false, error: insErr.message };
     }
 
-    if (role === 'CLUB_ADMIN') {
-      await adminClient.from('clubs').update({ primary_admin_id: resolvedUserId, updated_at: new Date().toISOString() }).eq('id', clubId);
-    }
-
     revalidatePath('/dashboard');
     return { success: true, resolvedUserId };
   } catch (error: any) {
@@ -1050,9 +1075,9 @@ export async function assignBranchManagerAction(params: {
     const { assignManager } = await import('@/lib/server/branch-manager');
     const result = await assignManager(params);
     revalidatePath('/dashboard');
-    return { success: true, ...result };
+    return { success: true as const, ...result };
   } catch (error: any) {
-    return { success: false, accountCreated: false, error: error.message || 'Unable to assign manager' };
+    return { success: false as const, accountCreated: false, error: error.message || 'Unable to assign manager' };
   }
 }
 
