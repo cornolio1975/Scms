@@ -6,10 +6,11 @@ export default function BranchDashboard({ clubId, branchId, onSelectModule }: { 
   useEffect(() => {
     let disposed = false;
     setResult(null);
-    if (clubId && branchId) getBranchDashboard(clubId, branchId).then(data => { if (!disposed) setResult(data); });
+    getBranchDashboard(clubId, branchId)
+      .then(data => { if (!disposed) setResult(data); })
+      .catch(() => { if (!disposed) setResult({ success: false, error: 'Unable to load your assigned branch dashboard.' }); });
     return () => { disposed = true; };
   }, [clubId, branchId]);
-  if (!clubId || !branchId) return <p>No branch assigned. Contact your club administrator.</p>;
   if (!result) return <p>Loading your branch dashboard…</p>;
   if (!result.success) return <p role="alert">{result.error}</p>;
   return <section className="space-y-5">

@@ -1155,7 +1155,7 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Administrator Name</span>
                 <span className="text-sm font-bold text-slate-900 mt-1 block">
-                  {club.primary_admin_name || club.primaryAdminName || 'Not Assigned'}
+                  {club.primary_admin_name || club.primaryAdminName || (club.primary_admin_id || club.primaryAdminId ? 'Details unavailable' : 'Not Assigned')}
                 </span>
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
@@ -1388,7 +1388,7 @@ export default function ClubManagement({ clubId, branchId, initialTab = 'profile
                   <span>Primary Club Administrator • Full Governance</span>
                 </div>
                 <h3 className="text-xl font-black tracking-tight text-white">
-                  {club?.primary_admin_name || club?.primaryAdminName || 'No Primary Administrator Assigned'}
+                  {club?.primary_admin_name || club?.primaryAdminName || (club?.primary_admin_id || club?.primaryAdminId ? 'Primary administrator details unavailable' : 'No Primary Administrator Assigned')}
                 </h3>
                 <div className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-sky-100/80">
                   <span className="flex items-center space-x-1.5">

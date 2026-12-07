@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/utils/supabase/server';
+import { createPrivilegedClient } from '@/utils/supabase/privileged-client';
 import { revalidatePath } from 'next/cache';
 import { reviewClubRegistration } from '@/lib/server/club-registration-review';
 import { readPlatformKpis } from '@/lib/platform-kpis';
@@ -669,21 +670,23 @@ export async function getClubRosterForManagementAction(clubId: string) {
     const { data: { user } } = await session.auth.getUser();
     if (!user) return { success: false, error: 'Unauthorized: please sign in.' };
 
-    const adminClient = getAdminClient() || session;
-    const { data: callerRoles, error: callerRolesErr } = await adminClient
+    const { data: callerRoles, error: callerRolesErr } = await session
       .from('user_roles')
       .select('role, club_id')
       .eq('user_id', user.id);
     if (callerRolesErr) return { success: false, error: 'Unable to verify permissions.' };
 
     const isPlatformAdmin =
-      (callerRoles || []).some((r: any) => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(r.role)) ||
-      ['svanathan@gmail.com', 'admin@spsportdatasolution.org', 'superadmin@spsportdata.org'].includes(user.email || '');
+      (callerRoles || []).some(r => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(r.role));
     const isClubMemberRole = (callerRoles || []).some((r: any) => r.club_id === clubId);
     if (!isPlatformAdmin && !isClubMemberRole) {
       return { success: false, error: 'Forbidden: you do not have access to this club.' };
     }
 
+    const canReadClubRoster = isPlatformAdmin || (callerRoles || []).some(r =>
+      r.club_id === clubId && ['CLUB_ADMIN', 'CLUB_CO_ADMIN'].includes(r.role)
+    );
+    const adminClient = (canReadClubRoster ? createPrivilegedClient() : null) || session;
     const [clubRes, branchesRes, rolesRes, membersRes] = await Promise.all([
       adminClient.from('clubs').select('*').eq('id', clubId).maybeSingle(),
       adminClient.from('club_branches').select('*').eq('club_id', clubId).order('name'),
