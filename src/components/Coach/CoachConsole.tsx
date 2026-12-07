@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Award, CalendarCheck2, GitBranch, Save, Users } from 'lucide-react';
 import { loadDailyAttendance, saveDailyAttendance } from '@/app/actions/club-operations';
+import AttendanceQr from './AttendanceQr';
 import { useAuth } from '@/context/AuthContext';
 import { attendanceStatuses, malaysiaDate } from '@/lib/club-operations';
 import type { AttendanceStatus } from '@/types';
@@ -162,15 +163,33 @@ function DailyRoster({
     }
   }
 
-  if (loading) return <p role="status" className="text-sm text-slate-600">Loading roster…</p>;
-  if (!members.length) return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm">
-      <p role={error ? 'alert' : undefined}>{error || 'There are no active members in this roster.'}</p>
-      {error && <button type="button" className="mt-3 font-semibold text-sky-700" onClick={() => {
+  const qr = activeTab === 'attendance' && authorizedScope && (
+    <AttendanceQr
+      key={JSON.stringify([authorizedScope.clubId, authorizedScope.branchId])}
+      clubId={authorizedScope.clubId}
+      branchId={authorizedScope.branchId}
+      scopeLabel={scopeLabel}
+      onRefresh={() => {
         setError('');
+        setNotice('');
         setLoading(true);
         setAttempt(value => value + 1);
-      }}>Try again</button>}
+      }}
+      refreshDisabled={saving || Object.keys(changes).length > 0}
+    />
+  );
+  if (loading) return <p role="status" className="text-sm text-slate-600">Loading roster…</p>;
+  if (!members.length) return (
+    <div className="space-y-4">
+      {qr}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm">
+        <p role={error ? 'alert' : undefined}>{error || 'There are no active members in this roster.'}</p>
+        {error && <button type="button" className="mt-3 font-semibold text-sky-700" onClick={() => {
+          setError('');
+          setLoading(true);
+          setAttempt(value => value + 1);
+        }}>Try again</button>}
+      </div>
     </div>
   );
 
@@ -188,6 +207,7 @@ function DailyRoster({
 
   return (
     <div className="space-y-4">
+      {qr}
       {/* Live Summary KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
