@@ -78,7 +78,6 @@ export default function VolunteerManagementPortal({ clubId, branchId }: Voluntee
     };
     
     store.newVolunteerAssignments.push(newAss);
-    store['saveState']?.();
     setAssignments([...assignments, newAss]);
     setIsCreateAssignmentModalOpen(false);
   };
@@ -101,7 +100,6 @@ export default function VolunteerManagementPortal({ clubId, branchId }: Voluntee
     }));
     
     store.volunteerAssignmentMembers.push(...newMembers);
-    store['saveState']?.();
     setAssignmentMembers([...assignmentMembers, ...newMembers]);
     setIsAssignVolunteersModalOpen(false);
     setSelectedAssignmentId(null);

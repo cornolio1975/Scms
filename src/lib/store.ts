@@ -370,187 +370,41 @@ class ScmsStore {
   trainingGroups: TrainingGroup[] = [...INITIAL_TRAINING_GROUPS];
   sessions: TrainingClassSession[] = [...INITIAL_SESSIONS];
 
+  private syncGeneration = 0;
+
   constructor() {
-    // Attempt to load mock data from localStorage to persist edits across refreshes
+    this.users = [...INITIAL_USERS];
+    this.clubs = [];
+    this.branches = [];
+    this.members = [];
+    this.approvals = [];
+    this.parentContacts = [];
+    this.athleteGuardianRelationships = [];
+    this.newVolunteerAssignments = [];
+    this.volunteerAssignmentMembers = [];
+
     if (typeof window !== 'undefined') {
       try {
-        const DATA_VERSION_KEY = 'scms_data_version';
-        const CURRENT_DATA_VERSION = 'v5_dedup_and_sync_clubs_20261120';
-        const savedVersion = localStorage.getItem(DATA_VERSION_KEY);
-        if (savedVersion !== CURRENT_DATA_VERSION) {
-          localStorage.removeItem('scms_mock_users');
-          localStorage.removeItem('scms_mock_clubs');
-          localStorage.removeItem('scms_mock_branches');
-          localStorage.removeItem('scms_mock_members');
-          localStorage.removeItem('scms_mock_approvals');
-          localStorage.removeItem('scms_mock_parent_contacts');
-          localStorage.removeItem('scms_mock_athlete_guardian_relationships');
-          localStorage.removeItem('scms_mock_new_volunteer_assignments');
-          localStorage.removeItem('scms_mock_volunteer_assignment_members');
-          localStorage.setItem(DATA_VERSION_KEY, CURRENT_DATA_VERSION);
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith('scms_mock_') || key === 'scms_data_version') localStorage.removeItem(key);
         }
-
-        const savedUsers = localStorage.getItem('scms_mock_users');
-        if (savedUsers) {
-          try {
-            const parsedUsers: User[] = JSON.parse(savedUsers);
-            const userMap = new Map<string, User>();
-            INITIAL_USERS.forEach(u => userMap.set(u.id, u));
-            parsedUsers.forEach(u => {
-              if (u && u.id) {
-                userMap.set(u.id, { ...userMap.get(u.id), ...u });
-              }
-            });
-            this.users = Array.from(userMap.values());
-          } catch (e) {
-            this.users = [...INITIAL_USERS];
-          }
-        } else {
-          this.users = [...INITIAL_USERS];
-        }
-        
-        const savedClubs = localStorage.getItem('scms_mock_clubs');
-        if (savedClubs !== null) {
-          try {
-            const parsedClubs: Club[] = JSON.parse(savedClubs);
-            this.clubs = Array.isArray(parsedClubs)
-              ? parsedClubs.filter(c => c && c.id && !c.id.startsWith('Scms-CLUB-') && c.id !== '11111111-1111-1111-1111-111111111111')
-              : [];
-          } catch {
-            this.clubs = [];
-          }
-        } else {
-          this.clubs = [];
-        }
-        
-        const savedBranches = localStorage.getItem('scms_mock_branches');
-        if (savedBranches !== null) {
-          try {
-            const parsedBranches: ClubBranch[] = JSON.parse(savedBranches);
-            this.branches = Array.isArray(parsedBranches)
-              ? parsedBranches.filter(b => b && b.id && !b.id.startsWith('Scms-CLUB-'))
-              : [];
-          } catch {
-            this.branches = [];
-          }
-        } else {
-          this.branches = [];
-        }
-
-        const savedApprovals = localStorage.getItem('scms_mock_approvals');
-        if (savedApprovals !== null) {
-          try {
-            const parsedApprovals: ApprovalRequest[] = JSON.parse(savedApprovals);
-            this.approvals = Array.isArray(parsedApprovals)
-              ? parsedApprovals.filter(a => a && a.id && !a.id.startsWith('Scms-APP-'))
-              : [];
-          } catch {
-            this.approvals = [];
-          }
-        } else {
-          this.approvals = [];
-        }
-
-        const savedMembers = localStorage.getItem('scms_mock_members');
-        if (savedMembers !== null) {
-          try {
-            const parsedMembers: Member[] = JSON.parse(savedMembers);
-            this.members = Array.isArray(parsedMembers)
-              ? parsedMembers.filter(m => m && m.id && !m.id.startsWith('Scms-MEM-'))
-              : [];
-          } catch (e) {
-            this.members = [];
-          }
-        } else {
-          this.members = [];
-        }
-
-        const savedParentContacts = localStorage.getItem('scms_mock_parent_contacts');
-        const pMap = new Map<string, ParentContact>();
-        INITIAL_PARENT_CONTACTS.forEach(p => pMap.set(p.id, p));
-        if (savedParentContacts) {
-          try {
-            const parsed = JSON.parse(savedParentContacts);
-            parsed.forEach((p: ParentContact) => { if (p && p.id) pMap.set(p.id, { ...pMap.get(p.id), ...p }); });
-          } catch (e) {}
-        }
-        this.parentContacts = Array.from(pMap.values());
-
-        const savedAthleteGuardianRelationships = localStorage.getItem('scms_mock_athlete_guardian_relationships');
-        const relMap = new Map<string, AthleteGuardianRelationship>();
-        INITIAL_ATHLETE_GUARDIAN_RELATIONSHIPS.forEach(r => relMap.set(r.id, r));
-        if (savedAthleteGuardianRelationships) {
-          try {
-            const parsed = JSON.parse(savedAthleteGuardianRelationships);
-            parsed.forEach((r: AthleteGuardianRelationship) => { if (r && r.id) relMap.set(r.id, { ...relMap.get(r.id), ...r }); });
-          } catch (e) {}
-        }
-        this.athleteGuardianRelationships = Array.from(relMap.values());
-
-        const savedNewVolunteerAssignments = localStorage.getItem('scms_mock_new_volunteer_assignments');
-        this.newVolunteerAssignments = savedNewVolunteerAssignments ? JSON.parse(savedNewVolunteerAssignments) : [];
-
-        const savedVolunteerAssignmentMembers = localStorage.getItem('scms_mock_volunteer_assignment_members');
-        this.volunteerAssignmentMembers = savedVolunteerAssignmentMembers ? JSON.parse(savedVolunteerAssignmentMembers) : [];
-      } catch (e) {
-        this.users = [...INITIAL_USERS];
-        this.clubs = [];
-        this.branches = [];
-        this.members = [];
-        this.approvals = [];
-        this.parentContacts = [];
-        this.athleteGuardianRelationships = [];
-        this.newVolunteerAssignments = [];
-        this.volunteerAssignmentMembers = [];
+      } catch {
+        // Browser storage can be unavailable when persistence is disabled.
       }
-    } else {
-      this.users = [...INITIAL_USERS];
-      this.clubs = [];
-      this.branches = [];
-      this.members = [];
-      this.approvals = [];
-      this.parentContacts = [];
-      this.athleteGuardianRelationships = [];
-      this.newVolunteerAssignments = [];
-      this.volunteerAssignmentMembers = [];
     }
   }
 
-  /**
-   * Clears all local storage mock cache and resets in-memory entity arrays for a fresh start.
-   */
   resetLocalCache(): void {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('scms_mock_users');
-      localStorage.removeItem('scms_mock_clubs');
-      localStorage.removeItem('scms_mock_branches');
-      localStorage.removeItem('scms_mock_members');
-      localStorage.removeItem('scms_mock_approvals');
-      localStorage.removeItem('scms_mock_parent_contacts');
-      localStorage.removeItem('scms_mock_athlete_guardian_relationships');
-      localStorage.removeItem('scms_mock_new_volunteer_assignments');
-      localStorage.removeItem('scms_mock_volunteer_assignment_members');
-      localStorage.setItem('scms_data_version', 'v3_fresh_cloud_sync_20261114');
-    }
+    this.syncGeneration++;
     this.clubs = [];
     this.branches = [];
     this.members = [];
     this.approvals = [];
     this.users = [];
-  }
-
-  private saveState() {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('scms_mock_users', JSON.stringify(this.users));
-      localStorage.setItem('scms_mock_clubs', JSON.stringify(this.clubs));
-      localStorage.setItem('scms_mock_branches', JSON.stringify(this.branches));
-      localStorage.setItem('scms_mock_members', JSON.stringify(this.members));
-      localStorage.setItem('scms_mock_approvals', JSON.stringify(this.approvals));
-      localStorage.setItem('scms_mock_parent_contacts', JSON.stringify(this.parentContacts));
-      localStorage.setItem('scms_mock_athlete_guardian_relationships', JSON.stringify(this.athleteGuardianRelationships));
-      localStorage.setItem('scms_mock_new_volunteer_assignments', JSON.stringify(this.newVolunteerAssignments));
-      localStorage.setItem('scms_mock_volunteer_assignment_members', JSON.stringify(this.volunteerAssignmentMembers));
-    }
+    this.parentContacts = [];
+    this.athleteGuardianRelationships = [];
+    this.newVolunteerAssignments = [];
+    this.volunteerAssignmentMembers = [];
   }
 
   /**
@@ -567,51 +421,11 @@ class ScmsStore {
       if (freshStart) {
         this.resetLocalCache();
       }
-      let cloudData: {
-        clubs: any[];
-        branches: any[];
-        members: any[];
-        approvals: any[];
-        profiles: any[];
-        userRoles: any[];
-      } | null = null;
-
-      // 1. Try server action first
-      try {
-        const { syncAllCloudDataAction } = await import('@/app/actions/multi-club');
-        const res = await syncAllCloudDataAction();
-        if (res.success && res.data) {
-          cloudData = res.data;
-        }
-      } catch (e) {
-        console.warn('syncAllCloudDataAction call non-fatal, falling back to direct client:', e);
-      }
-
-      // 2. Client fallback
-      if (!cloudData) {
-        try {
-          const { createClient } = await import('@/utils/supabase/client');
-          const supabase = createClient();
-          const [cRes, bRes, mRes, aRes] = await Promise.all([
-            supabase.from('clubs').select('*').order('name'),
-            supabase.from('club_branches').select('*').order('name'),
-            supabase.from('members').select('*').order('created_at', { ascending: false }),
-            supabase.from('approval_requests').select('*').order('created_at', { ascending: false }),
-          ]);
-          cloudData = {
-            clubs: cRes.data || [],
-            branches: bRes.data || [],
-            members: mRes.data || [],
-            approvals: aRes.data || [],
-            profiles: [],
-            userRoles: [],
-          };
-        } catch (e) {
-          console.error('Direct client sync error:', e);
-        }
-      }
-
-      if (!cloudData) {
+      const generation = this.syncGeneration;
+      const { syncAllCloudDataAction } = await import('@/app/actions/multi-club');
+      const result = await syncAllCloudDataAction();
+      const cloudData = result.success && result.data;
+      if (!cloudData || generation !== this.syncGeneration) {
         return { success: false, clubs: 0, branches: 0, members: 0, approvals: 0 };
       }
 
@@ -801,7 +615,6 @@ class ScmsStore {
         this.users = Array.from(userMap.values());
       }
 
-      this.saveState();
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('scms:cloud-synced', {
@@ -1002,7 +815,6 @@ class ScmsStore {
     if (!user) return false;
     
     Object.assign(user, updates);
-    this.saveState();
     return true;
   }
 
@@ -1025,7 +837,6 @@ class ScmsStore {
     const prevDisplayName = club.displayName;
     Object.assign(club, updates);
     club.updatedAt = new Date().toISOString();
-    this.saveState();
 
     if (updates.displayName && updates.displayName !== prevDisplayName) {
       this.logActivity(
@@ -1082,7 +893,6 @@ class ScmsStore {
     this.events = this.events.filter(e => e.clubId !== clubId);
     this.approvals = this.approvals.filter(a => a.clubId !== clubId);
 
-    this.saveState();
 
     this.logActivity(
       operatorName,
@@ -1104,7 +914,6 @@ class ScmsStore {
 
     Object.assign(branch, updates);
     branch.updatedAt = new Date().toISOString();
-    this.saveState();
 
     this.logActivity(
       operatorName,
@@ -1161,7 +970,6 @@ class ScmsStore {
       clubId
     );
 
-    this.saveState();
     return true;
   }
 
@@ -1206,7 +1014,6 @@ class ScmsStore {
       branchId
     );
 
-    this.saveState();
     return true;
   }
 
@@ -1350,7 +1157,6 @@ class ScmsStore {
       newMember.branchId
     );
 
-    this.saveState();
     return newMember;
   }
 
@@ -1440,7 +1246,6 @@ class ScmsStore {
       updatedMember.branchId
     );
 
-    this.saveState();
     return updatedMember;
   }
 
@@ -1496,7 +1301,6 @@ class ScmsStore {
     this.volunteers = this.volunteers.filter(v => v.memberId !== memberId);
 
     if (deleted) {
-      this.saveState();
       this.logActivity(
         operatorName,
         'Member Deleted',
@@ -1723,7 +1527,6 @@ class ScmsStore {
       updatedAt: new Date().toISOString()
     };
     this.parentContacts.push(newContact);
-    this.saveState();
     return newContact;
   }
 
@@ -1747,7 +1550,6 @@ class ScmsStore {
     }
 
     Object.assign(contact, updates, { updatedAt: new Date().toISOString(), updatedBy: operatorName });
-    this.saveState();
     return contact;
   }
 
@@ -1773,7 +1575,6 @@ class ScmsStore {
       updatedAt: new Date().toISOString()
     };
     this.athleteGuardianRelationships.push(rel);
-    this.saveState();
     return rel;
   }
 
@@ -1804,7 +1605,6 @@ class ScmsStore {
       }
     });
 
-    this.saveState();
     return this.parentContacts.length < initialLen;
   }
 
@@ -1813,7 +1613,6 @@ class ScmsStore {
     this.athleteGuardianRelationships = this.athleteGuardianRelationships.filter(
       r => !(r.athleteId === athleteId && r.guardianContactId === guardianContactId)
     );
-    this.saveState();
     return this.athleteGuardianRelationships.length < initialLen;
   }
 
@@ -1824,7 +1623,6 @@ class ScmsStore {
     const rel = this.athleteGuardianRelationships.find(r => r.id === relationshipId);
     if (!rel) return false;
     Object.assign(rel, updates, { updatedAt: new Date().toISOString() });
-    this.saveState();
     return true;
   }
 }

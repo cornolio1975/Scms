@@ -275,6 +275,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
           loadSession(session?.user);
         } else if (event === 'SIGNED_OUT') {
+          store.resetLocalCache();
+          setDbClubs([]);
+          setDbBranches([]);
           setCurrentUser(null);
           setActiveRole('MEMBER');
           setActiveClubId(undefined);
@@ -372,6 +375,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error('Sign out error:', err);
     } finally {
+      store.resetLocalCache();
+      setDbClubs([]);
+      setDbBranches([]);
       setCurrentUser(null);
       setActiveRole('MEMBER');
       setActiveClubId(undefined);
