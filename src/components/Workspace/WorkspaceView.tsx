@@ -44,6 +44,10 @@ export default function WorkspaceView({
   branchId,
 }: WorkspaceViewProps) {
   const { currentUser, updateProfile, activeRole, activeClub, activeBranch, switchClub, switchBranch } = useAuth();
+  // The server checks the branch route scope, and the dashboard action revalidates it.
+  const dashboardScope = activeClub && activeBranch?.clubId === activeClub.id
+    ? { clubId: activeClub.id, branchId: activeBranch.id }
+    : { clubId, branchId };
   const isSuperAdmin = ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(activeRole);
   const canManageApprovals = ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN'].includes(activeRole);
   const [currentModule, setCurrentModule] = useState<string>(initialModule);
@@ -124,7 +128,7 @@ export default function WorkspaceView({
 
             {/* Dynamic Modules */}
             {currentModule === 'dashboard' && (
-              ['BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(activeRole) ? <BranchDashboard clubId={activeClub?.id} branchId={activeBranch?.id} onSelectModule={setCurrentModule} /> : <DashboardOverview onSelectModule={mod => setCurrentModule(mod)} />
+              ['BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(activeRole) ? <BranchDashboard clubId={dashboardScope.clubId} branchId={dashboardScope.branchId} onSelectModule={setCurrentModule} /> : <DashboardOverview onSelectModule={mod => setCurrentModule(mod)} />
             )}
 
             {isSuperAdmin && isClubOperationalModule && (
