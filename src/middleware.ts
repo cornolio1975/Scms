@@ -53,7 +53,7 @@ export async function middleware(request: NextRequest) {
       if (!matchedAssignment) {
         return new NextResponse('Forbidden: assigned branch only', { status: 403 });
       }
-      if (pathname !== '/dashboard/branch' && pathname !== '/dashboard/profile') {
+      if (pathname !== '/dashboard/profile' && (pathname !== '/dashboard/branch' || clubId !== matchedAssignment.club_id || branchId !== matchedAssignment.branch_id)) {
         const url = new URL('/dashboard/branch', request.url);
         if (matchedAssignment.club_id) url.searchParams.set('club_id', matchedAssignment.club_id);
         if (matchedAssignment.branch_id) url.searchParams.set('branch_id', matchedAssignment.branch_id);
