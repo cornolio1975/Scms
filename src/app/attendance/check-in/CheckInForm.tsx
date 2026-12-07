@@ -212,7 +212,7 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
                 }}>
                   <option value="">Select a student</option>
                   {students.map(student => <option key={student.id} value={student.id}>
-                    {student.name} · {student.memberNumber}
+                    {student.name}
                   </option>)}
                 </select>
               </label>
@@ -225,7 +225,6 @@ export default function CheckInForm({ code, canAssist }: { code: string; canAssi
                   <div className="min-w-0">
                     <p className="break-words font-semibold">{selected.name}</p>
                     <p className="text-sm text-slate-600">{selected.branch}</p>
-                    <p className="text-xs text-slate-600">{selected.memberNumber}</p>
                   </div>
                 </div>
                 {!receipt?.message && (

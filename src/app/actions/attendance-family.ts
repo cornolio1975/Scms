@@ -33,11 +33,14 @@ export async function saveAttendanceFamily(form: FormData) {
   const admin = createPrivilegedClient();
   if (!admin) return { error: 'Parent registration is temporarily unavailable.' };
   const code = randomBytes(16).toString('base64url');
-  const { data, error } = await admin.rpc('scms_save_attendance_family', {
+  const registration = {
     p_actor: user.id, p_club: clubId, p_branch: branchId, p_name: name, p_email: email,
     p_phone: phone, p_ic_last4: icLast4, p_hash: hash(code), p_children: children,
     p_replace_code: form.get('replaceCode') === 'on',
-  });
+  };
+  const { data, error } = form.get('replaceChildren') === 'on'
+    ? await admin.rpc('scms_save_attendance_family_access', { ...registration, p_replace_children: true })
+    : await admin.rpc('scms_save_attendance_family', registration);
   if (error) {
     return { error: error.code === '42501' || error.code === '22023' ? error.message : 'Could not save the parent record.' };
   }
@@ -49,10 +52,14 @@ export async function submitFamilyAttendanceQr(
   action: 'lookup' | 'in' | 'out',
   childId?: string,
 ) {
+  const invalidCredentials = 'Could not verify family access. Check your code and digits, or try again in five minutes.';
+  if (!input || typeof input.qr !== 'string' || typeof input.familyCode !== 'string' || typeof input.digits !== 'string') {
+    return { error: invalidCredentials };
+  }
   const familyCode = input.familyCode.trim();
   if (!uuid.test(input.qr) || !/^[A-Za-z0-9_-]{22}$/.test(familyCode) || !/^[0-9]{4}$/.test(input.digits)
-    || !['lookup', 'in', 'out'].includes(action) || (action !== 'lookup' && !uuid.test(childId || ''))) {
-    return { error: 'Enter your family code and the last four digits of your registered IC or phone.' };
+    || !['lookup', 'in', 'out'].includes(action) || (action !== 'lookup' && (typeof childId !== 'string' || !uuid.test(childId)))) {
+    return { error: invalidCredentials };
   }
   const admin = createPrivilegedClient();
   if (!admin) return { error: 'Attendance is temporarily unavailable.' };
@@ -68,8 +75,7 @@ export async function submitFamilyAttendanceQr(
   };
   const message = messages[data?.outcome];
   if (message) return { message, checkedInAt: data.checked_in_at as string | null, checkedOutAt: data.checked_out_at as string | null };
-  if (data?.outcome === 'wait') return { error: 'Too many attempts. Wait up to five minutes before trying again.' };
   if (data?.outcome === 'check_in_required') return { error: 'Check in before checking out.' };
   if (data?.outcome === 'existing_mark') return { error: 'Ask your coach to review the existing attendance mark.' };
-  return { error: 'No linked child matched. Check your family code, digits, and dojo QR.' };
+  return { error: invalidCredentials };
 }

@@ -73,6 +73,9 @@ export default function AttendanceFamilyRegistration({ clubId, members }: {
             </fieldset>
           )}
           <label className="flex items-center gap-2 sm:col-span-2">
+            <input type="checkbox" name="replaceChildren" /> Replace existing child links with this selection and issue a new family code
+          </label>
+          <label className="flex items-center gap-2 sm:col-span-2">
             <input type="checkbox" name="replaceCode" /> Replace the family code for this email and dojo
           </label>
         </fieldset>
