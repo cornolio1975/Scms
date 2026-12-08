@@ -17,16 +17,19 @@ import {
   Send,
   RefreshCw,
 } from 'lucide-react';
+import { testKarateTechConnection } from '@/app/actions/karatetech';
 import { readRegistrationJson } from '@/lib/integrations/registration-response';
 
 interface KarateTechIntegrationProps {
   clubId?: string;
   branchId?: string;
+  initialTab?: 'discover' | 'drafts' | 'monitor';
 }
 
-export default function KarateTechIntegration({ clubId, branchId }: KarateTechIntegrationProps) {
+export default function KarateTechIntegration({ clubId, branchId, initialTab = 'discover' }: KarateTechIntegrationProps) {
   const { activeRole, activeClub } = useAuth();
-  const [activeTab, setActiveTab] = useState<'discover' | 'drafts' | 'monitor'>('discover');
+  const canMonitor = ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(activeRole);
+  const [activeTab, setActiveTab] = useState<'discover' | 'drafts' | 'monitor'>(initialTab === 'monitor' && !canMonitor ? 'discover' : initialTab);
   const [tournaments, setTournaments] = useState<KarateTechTournament[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -247,7 +250,7 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
           <span>Transfers This Session ({drafts.length})</span>
         </button>
 
-        {['SUPERADMIN', 'SYSTEM_ADMIN'].includes(activeRole) && (
+        {canMonitor && (
           <button
             onClick={() => setActiveTab('monitor')}
             className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 ${
@@ -340,12 +343,7 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
         </div>
       )}
 
-      {activeTab === 'monitor' && (
-         <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-xs">
-           <h3 className="font-extrabold text-base text-slate-900 mb-4">SuperAdmin Monitor (Mocked)</h3>
-           <p className="text-sm text-slate-500">Only accessible to SuperAdmin. Displays external API status and global mappings.</p>
-         </div>
-      )}
+      {canMonitor && activeTab === 'monitor' && <ConnectionMonitor />}
 
       {isBuilderOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-fade-in">
@@ -455,5 +453,33 @@ export default function KarateTechIntegration({ clubId, branchId }: KarateTechIn
         </div>
       )}
     </div>
+  );
+}
+
+function ConnectionMonitor() {
+  const [checking, setChecking] = useState(false);
+  const [status, setStatus] = useState('');
+
+  async function checkConnection() {
+    setChecking(true);
+    setStatus('');
+    try {
+      const result = await testKarateTechConnection();
+      setStatus(result.isHealthy ? 'KarateTech receiver is operational.' : result.error || 'KarateTech receiver is unavailable.');
+    } catch {
+      setStatus('Unable to check the KarateTech connection. Try again.');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+      <h2 className="font-bold text-slate-900">KarateTech Connection</h2>
+      <button type="button" disabled={checking} onClick={checkConnection} className="min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-semibold text-white disabled:opacity-60">
+        {checking ? 'Checking…' : 'Test connection'}
+      </button>
+      {status && <p role="status" className="text-sm text-slate-700">{status}</p>}
+    </section>
   );
 }
