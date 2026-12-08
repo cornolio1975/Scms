@@ -4,7 +4,6 @@ import { createClient } from '@/utils/supabase/server';
 import { createPrivilegedClient } from '@/utils/supabase/privileged-client';
 import { revalidatePath } from 'next/cache';
 import { reviewClubRegistration } from '@/lib/server/club-registration-review';
-import { readPlatformKpis } from '@/lib/platform-kpis';
 /**
  * Server-side authorization for privileged club actions. Roles are read from the database for the
  * authenticated session; client-supplied identity, mock-store roles and browser state are never trusted.
@@ -24,25 +23,6 @@ async function authorizeClubAction(opts: { clubId?: string; allowClubAdmin?: boo
     return { ok: true, userId: user.id, session };
   }
   return { ok: false, error: 'Forbidden: you do not have permission for this action.' };
-}
-
-/**
- * Platform KPIs for Superadmin Dashboard
- */
-export async function getPlatformKpisAction() {
-  try {
-    const authz = await authorizeClubAction();
-    if (!authz.ok) return { success: false, error: authz.error };
-    const kpis = await readPlatformKpis(createPrivilegedClient() ?? authz.session);
-    return { success: true, kpis };
-
-  } catch (error: any) {
-    console.error('Error fetching platform KPIs:', error);
-    return {
-      success: false,
-      error: error.message || 'Failed to fetch platform metrics'
-    };
-  }
 }
 
 /**

@@ -16,7 +16,7 @@ export async function readPlatformKpis(db: SupabaseClient) {
   };
   const totals = await Promise.all(Object.entries(queries).map(async ([key, query]) => {
     const { count: value, error } = await query;
-    if (error || value === null) throw new Error(`Unable to load database metric: ${key}`);
+    if (error || value === null) throw new Error(`Unable to load database metric: ${key}`, { cause: error });
     return [key, value] as const;
   }));
   const integrationQueries = {

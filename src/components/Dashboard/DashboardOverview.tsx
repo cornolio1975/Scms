@@ -13,7 +13,7 @@ import {
   KarateTechTournament
 } from '@/lib/integrations/karateTech';
 import type { PlatformKpis } from '@/lib/platform-kpis';
-import { getPlatformKpisAction } from '@/app/actions/multi-club';
+import { fetchPlatformKpis } from '@/lib/fetch-platform-kpis';
 import {
   Building2,
   Users,
@@ -128,22 +128,31 @@ export default function DashboardOverview({ onSelectModule }: DashboardOverviewP
     setDbKpis(null);
     setMetricsError('');
     setMetricsUpdatedAt('');
+  }, [activeRole, currentUser?.id]);
+
+  useEffect(() => {
     if (!isSuperAdmin) return;
-    let cancelled = false;
+    const controller = new AbortController();
     let inFlight = false;
     const refresh = async () => {
       if (inFlight) return;
       inFlight = true;
       try {
-        const result = await getPlatformKpisAction();
-        if (cancelled) return;
-        if (!result.success || !result.kpis) throw new Error(result.error || 'Unable to refresh database totals.');
+        const result = await fetchPlatformKpis(AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]));
+        if (controller.signal.aborted) return;
+        if (!result.kpis) {
+          if (result.accessDenied) {
+            setDbKpis(null);
+            setMetricsUpdatedAt('');
+          }
+          setMetricsError(result.error);
+          return;
+        }
         setDbKpis(result.kpis);
         setMetricsError('');
         setMetricsUpdatedAt(new Date().toLocaleTimeString());
       } catch {
-        if (!cancelled) {
-          setDbKpis(null);
+        if (!controller.signal.aborted) {
           setMetricsError('Database totals could not be refreshed. Please retry.');
         }
       } finally {
@@ -152,16 +161,16 @@ export default function DashboardOverview({ onSelectModule }: DashboardOverviewP
     };
     void refresh();
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
-    const interval = setInterval(refresh, 30000);
+    const interval = setInterval(onVisible, 30000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearInterval(interval);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [isSuperAdmin, currentUser?.id, metricsRefresh]);
+  }, [isSuperAdmin, activeRole, currentUser?.id, metricsRefresh]);
 
   const isClubAdmin = ['CLUB_ADMIN', 'CLUB_CO_ADMIN'].includes(activeRole);
 
@@ -260,7 +269,8 @@ export default function DashboardOverview({ onSelectModule }: DashboardOverviewP
       {isSuperAdmin && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs" role="status">
           <span className={metricsError ? 'text-rose-600' : 'text-slate-500'}>
-            {metricsError || (metricsUpdatedAt ? `Database totals updated at ${metricsUpdatedAt}` : 'Loading database totals…')}
+            {metricsError && metricsUpdatedAt ? `Showing totals last verified at ${metricsUpdatedAt}. Refresh failed.`
+              : metricsError || (metricsUpdatedAt ? `Database totals updated at ${metricsUpdatedAt}` : 'Loading database totals…')}
           </span>
           <button onClick={() => setMetricsRefresh(value => value + 1)} className="text-sky-700 font-semibold touch-target">
             Refresh totals

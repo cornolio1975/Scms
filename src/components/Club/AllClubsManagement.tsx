@@ -9,11 +9,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import {
-  getPlatformKpisAction,
   getClubsListAction,
   exportClubsCsvAction,
   deleteClubAction
 } from '@/app/actions/multi-club';
+import { fetchPlatformKpis } from '@/lib/fetch-platform-kpis';
 import ClubDetailsWorkspace from './ClubDetailsWorkspace';
 import {
   Building2,
@@ -71,10 +71,8 @@ export default function AllClubsManagement({ initialSelectedClubId }: AllClubsMa
   const loadKpis = async () => {
     setLoadingKpis(true);
     try {
-      const res = await getPlatformKpisAction();
-      if (res.success && res.kpis) {
-        setKpis(res.kpis);
-      }
+      const res = await fetchPlatformKpis();
+      if (res.kpis || res.accessDenied) setKpis(res.kpis ?? null);
     } catch (e) {
       console.warn('Failed to load KPIs:', e);
     } finally {
