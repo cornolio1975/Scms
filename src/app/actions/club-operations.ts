@@ -236,3 +236,30 @@ export async function saveFeeCollection(input: Scope, payment: {
     return issue(error, 'Could not confirm the payment. Retry this form to check the same submission.');
   }
 }
+
+export async function loadAttendanceReport(input: Scope, start: string, end: string) {
+  if (!validDate(start) || !validDate(end) || start > end ||
+      Date.parse(end) - Date.parse(start) > 365 * 86_400_000) {
+    return { error: 'Choose a valid report period of up to one year.' };
+  }
+
+  try {
+    const scope = await authorize(input, 'attendance');
+    const { data, error } = await scope.admin.rpc('scms_attendance_report_summary', {
+      p_club_id: scope.clubId,
+      p_branch_id: scope.branchId ?? null,
+      p_start: start,
+      p_end: end,
+      p_threshold: 3,
+    });
+    if (error) throw error;
+    return {
+      report: data as {
+        totals: Record<Lowercase<AttendanceStatus>, number>;
+        warnings: { id: string; full_name: string; absence_days: number }[];
+      },
+    };
+  } catch (error) {
+    return issue(error, 'Unable to load attendance reports. Try again.');
+  }
+}

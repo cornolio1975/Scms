@@ -8,11 +8,12 @@ import { Users, Plus, CheckCircle2, Clock, MapPin, XCircle } from 'lucide-react'
 interface VolunteerManagementPortalProps {
   clubId?: string;
   branchId?: string;
+  initialTab?: 'directory' | 'assignments';
 }
 
-export default function VolunteerManagementPortal({ clubId, branchId }: VolunteerManagementPortalProps = {}) {
+export default function VolunteerManagementPortal({ clubId, branchId, initialTab = 'directory' }: VolunteerManagementPortalProps = {}) {
   const { activeClub, activeBranch, activeRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<'directory' | 'assignments'>('directory');
+  const [activeTab, setActiveTab] = useState<'directory' | 'assignments'>(initialTab);
 
   const effectiveClubId = clubId || activeClub?.id || 'Scms-CLUB-000001';
   const effectiveBranchId = branchId !== '__ALL__' ? (branchId || activeBranch?.id) : undefined;

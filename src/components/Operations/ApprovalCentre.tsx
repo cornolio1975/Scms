@@ -2,33 +2,28 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { ShieldCheck, Users, Building2, Edit, RefreshCw, AlertTriangle, XOctagon, Search } from 'lucide-react';
+import { ShieldCheck, Users, Building2, Edit, RefreshCw, AlertTriangle } from 'lucide-react';
 
-// Placeholder sub-components (to be implemented)
 import PendingMembersTab from './ApprovalTabs/PendingMembersTab';
-import BranchAssignmentsTab from './ApprovalTabs/BranchAssignmentsTab';
 import ParticipantChangesTab from './ApprovalTabs/ParticipantChangesTab';
 import KarateTechSyncTab from './ApprovalTabs/KarateTechSyncTab';
 import ConflictsTab from './ApprovalTabs/ConflictsTab';
-import FailedSyncTab from './ApprovalTabs/FailedSyncTab';
-import ReconciliationTab from './ApprovalTabs/ReconciliationTab';
 import ClubRegistrationsTab from './ApprovalTabs/ClubRegistrationsTab';
 
-export default function ApprovalCentre({ currentModule }: { currentModule?: string }) {
-  const { activeRole, activeClub } = useAuth();
-  const [activeTab, setActiveTab] = useState<string>('Pending Members');
+export default function ApprovalCentre() {
+  const { activeRole } = useAuth();
+  const isPlatformAdmin = ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(activeRole);
+  const [selection, setActiveTab] = useState<string>();
+  const activeTab = selection ?? (isPlatformAdmin ? 'Club Registrations' : 'Pending Members');
 
   const tabs = [
     { id: 'Pending Members', icon: Users },
-    { id: 'Branch Assignments', icon: Building2 },
     { id: 'Participant Changes', icon: Edit },
     { id: 'KarateTech Sync', icon: RefreshCw },
     { id: 'Conflicts', icon: AlertTriangle },
-    { id: 'Failed Sync', icon: XOctagon },
-    { id: 'Reconciliation', icon: Search },
   ];
 
-  if (activeRole === 'SUPERADMIN') {
+  if (isPlatformAdmin) {
     tabs.unshift({ id: 'Club Registrations', icon: Building2 });
   }
 
@@ -76,12 +71,9 @@ export default function ApprovalCentre({ currentModule }: { currentModule?: stri
       <div className="mt-6">
         {activeTab === 'Club Registrations' && <ClubRegistrationsTab />}
         {activeTab === 'Pending Members' && <PendingMembersTab />}
-        {activeTab === 'Branch Assignments' && <BranchAssignmentsTab />}
         {activeTab === 'Participant Changes' && <ParticipantChangesTab />}
         {activeTab === 'KarateTech Sync' && <KarateTechSyncTab />}
         {activeTab === 'Conflicts' && <ConflictsTab />}
-        {activeTab === 'Failed Sync' && <FailedSyncTab />}
-        {activeTab === 'Reconciliation' && <ReconciliationTab />}
       </div>
     </div>
   );

@@ -17,10 +17,12 @@ import DataManagementCenter from '@/components/Member/DataManagementCenter';
 import VolunteerSystem from '@/components/Volunteer/VolunteerSystem';
 import VolunteerManagementPortal from '@/components/Volunteer/VolunteerManagementPortal';
 import CoachConsole from '@/components/Coach/CoachConsole';
+import AttendanceReports from '@/components/Coach/AttendanceReports';
 import ParentPortal from '@/components/Parent/ParentPortal';
 import ClubManagement from '@/components/Club/ClubManagement';
 import AllClubsManagement from '@/components/Club/AllClubsManagement';
 import KarateTechIntegration from '@/components/Tournaments/KarateTechIntegration';
+import ActivityCentre from '@/components/Operations/ActivityCentre';
 import ApprovalCentre from '@/components/Operations/ApprovalCentre';
 import ApprovedManagers from '@/components/Operations/ApprovedManagers';
 import TaskManagement from '@/components/Operations/TaskManagement';
@@ -173,16 +175,18 @@ export default function WorkspaceView({
               currentModule === 'assignments' ||
               currentModule === 'volunteer-checkin' ||
               currentModule === 'volunteer-hours') && (
-              ['CLUB_ADMIN', 'BRANCH_MANAGER'].includes(activeRole) 
+              ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN'].includes(activeRole)
                 ? (
                   <VolunteerManagementPortal
-                    key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                    key={`${currentModule}-${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                    initialTab={currentModule === 'assignments' ? 'assignments' : 'directory'}
                     clubId={activeClub?.id || clubId}
                     branchId={activeBranch?.id || branchId}
                   />
                 ) : (
                   <VolunteerSystem
-                    key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                    key={`${currentModule}-${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                    initialTab={currentModule === 'all-volunteers' || currentModule === 'volunteer-hours' ? 'registry' : 'assignments'}
                     clubId={activeClub?.id || clubId}
                     branchId={activeBranch?.id || branchId}
                   />
@@ -192,9 +196,16 @@ export default function WorkspaceView({
             {!isSuperAdmin && (currentModule === 'coach-console' ||
               currentModule === 'attendance' ||
               currentModule === 'take-attendance' ||
-              currentModule === 'sessions' ||
-              currentModule === 'attendance-reports') && (
+              currentModule === 'sessions') && (
               <CoachConsole
+                key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                clubId={activeClub?.id || clubId}
+                branchId={activeBranch?.id || branchId}
+              />
+            )}
+
+            {!isSuperAdmin && currentModule === 'attendance-reports' && (
+              <AttendanceReports
                 key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
                 clubId={activeClub?.id || clubId}
                 branchId={activeBranch?.id || branchId}
@@ -253,7 +264,8 @@ export default function WorkspaceView({
               currentModule === 'kt-drafts' ||
               currentModule === 'kt-monitor') && (
               <KarateTechIntegration
-                key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                key={`${currentModule}-${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                initialTab={currentModule === 'kt-drafts' ? 'drafts' : currentModule === 'kt-monitor' ? 'monitor' : 'discover'}
                 clubId={activeClub?.id || clubId}
                 branchId={activeBranch?.id || branchId}
               />
@@ -289,39 +301,18 @@ export default function WorkspaceView({
               />
             )}
 
-            {currentModule === 'events' && (
-              <div className="space-y-4">
-                <h2 className="text-2xl font-black">Club Events & Seminars</h2>
-                <div className="p-6 bg-slate-50 border border-slate-200 rounded-3xl">
-                  <h3 className="font-bold text-base text-slate-900">Goju-Ryu Sanchin & Tensho Masterclass</h3>
-                  <p className="text-xs text-slate-500 mt-1">
-                    March 28, 2026 • Honbu Dojo Main Arena • 45 Registered Participants • 6 Assigned Volunteers
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {currentModule === 'documents' && (
-              <div className="space-y-4">
-                <h2 className="text-2xl font-black">Document Hub</h2>
-                <div className="p-6 bg-slate-50 border border-slate-200 rounded-3xl text-slate-500 text-sm">
-                  Document management features will be available in the next release.
-                </div>
-              </div>
-            )}
-
-            {currentModule === 'activity' && (
-              <div className="space-y-4">
-                <h2 className="text-2xl font-black">Activity Centre</h2>
-                <div className="p-6 bg-slate-50 border border-slate-200 rounded-3xl text-slate-500 text-sm">
-                  System activity logs and audit trails will be available here.
-                </div>
-              </div>
-            )}
-
             {currentModule === 'reports' && (
               <OperationalReports
                 key={`${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                clubId={activeClub?.id || clubId}
+                branchId={activeBranch?.id || branchId}
+              />
+            )}
+
+            {currentModule === 'activity' && (isSuperAdmin || ['CLUB_ADMIN', 'CLUB_CO_ADMIN'].includes(activeRole)) && (
+              <ActivityCentre
+                key={`${activeRole}-${activeClub?.id || clubId}-${activeBranch?.id || branchId || 'all'}`}
+                platform={isSuperAdmin}
                 clubId={activeClub?.id || clubId}
                 branchId={activeBranch?.id || branchId}
               />

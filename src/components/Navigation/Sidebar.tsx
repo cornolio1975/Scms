@@ -16,15 +16,12 @@ import {
   HeartHandshake,
   CalendarCheck2,
   CreditCard,
-  GraduationCap,
   Award,
-  CalendarDays,
   Trophy,
-  MessageSquare,
   CheckSquare,
+  History,
   ShieldCheck,
   BarChart3,
-  FileText,
   UserCheck,
   Settings,
   ChevronDown,
@@ -60,19 +57,7 @@ export default function Sidebar({
   onToggleCollapse,
 }: SidebarProps) {
   const { activeRole, activeClub, activeBranch } = useAuth();
-  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({
-    club: false,
-    members: false,
-    volunteers: false,
-    attendance: false,
-    finance: false,
-    training: false,
-    tournaments: false,
-  });
-
-  const toggleSubmenu = (menuId: string) => {
-    setExpandedMenus(prev => ({ ...prev, [menuId]: !prev[menuId] }));
-  };
+  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
 
   const menuSections: { title?: string; items: MenuItem[] }[] = [
     {
@@ -85,16 +70,10 @@ export default function Sidebar({
           roles: ['SUPERADMIN', 'SYSTEM_ADMIN'],
         },
         {
-          id: 'club-profile',
-          label: 'Club Profile',
-          icon: Building2,
-          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'OBSERVER'],
-        },
-        {
           id: 'branch-profile',
           label: 'Branch Dojo Profile',
           icon: GitBranch,
-          roles: ['BRANCH_MANAGER'],
+          roles: ['BRANCH_MANAGER', 'BRANCH_CO_ADMIN'],
         },
         {
           id: 'club',
@@ -102,7 +81,6 @@ export default function Sidebar({
           icon: Building2,
           roles: ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN', 'CLUB_CO_ADMIN', 'OBSERVER'],
           subItems: [
-            { id: 'all-clubs', label: 'All Clubs Directory', roles: ['SUPERADMIN', 'SYSTEM_ADMIN'] },
             { id: 'club-profile', label: 'Club Profile' },
             { id: 'onboarding', label: 'Onboarding Wizard' },
           ],
@@ -111,32 +89,30 @@ export default function Sidebar({
           id: 'members',
           label: 'Members & Athletes',
           icon: Users,
-          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'COACH', 'REGISTRATION_OFFICER'],
+          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN', 'COACH', 'REGISTRATION_OFFICER'],
         },
         {
           id: 'data-management',
           label: 'Data Manager',
           icon: Database,
-          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'REGISTRATION_OFFICER'],
+          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN', 'REGISTRATION_OFFICER'],
         },
         {
           id: 'volunteers',
           label: 'Volunteers',
           icon: HeartHandshake,
           badge: 'Active',
-          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'VOLUNTEER', 'COACH', 'STAFF'],
+          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN', 'VOLUNTEER', 'COACH', 'STAFF'],
           subItems: [
             { id: 'all-volunteers', label: 'Volunteer Registry' },
             { id: 'assignments', label: 'Assignments' },
-            { id: 'volunteer-checkin', label: 'Check-In / Out' },
-            { id: 'volunteer-hours', label: 'Volunteer Hours' },
           ],
         },
         {
           id: 'coach-console',
           label: 'Coach Console',
           icon: Award,
-          roles: ['CLUB_ADMIN', 'BRANCH_MANAGER', 'COACH', 'ASSISTANT_COACH'],
+          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN', 'COACH', 'ASSISTANT_COACH'],
         },
         {
           id: 'parent-portal',
@@ -148,10 +124,9 @@ export default function Sidebar({
           id: 'attendance',
           label: 'Attendance',
           icon: CalendarCheck2,
-          roles: ['CLUB_ADMIN', 'BRANCH_MANAGER', 'COACH', 'ASSISTANT_COACH', 'STAFF'],
+          roles: ['CLUB_ADMIN', 'CLUB_CO_ADMIN', 'BRANCH_MANAGER', 'BRANCH_CO_ADMIN', 'COACH', 'ASSISTANT_COACH', 'STAFF'],
           subItems: [
             { id: 'take-attendance', label: 'Take Attendance' },
-            { id: 'sessions', label: 'Classes & Sessions' },
             { id: 'attendance-reports', label: 'Attendance Reports' },
           ],
         },
@@ -162,29 +137,14 @@ export default function Sidebar({
           roles: ['CLUB_ADMIN', 'BRANCH_MANAGER', 'FINANCE'],
         },
         {
-          id: 'training',
-          label: 'Training & Groups',
-          icon: GraduationCap,
-          roles: ['CLUB_ADMIN', 'BRANCH_MANAGER', 'COACH', 'MEMBER', 'ATHLETE'],
-          subItems: [
-            { id: 'training-groups', label: 'Training Groups' },
-            { id: 'schedule', label: 'Training Schedule' },
-          ],
-        },
-        {
-          id: 'events',
-          label: 'Events & Seminars',
-          icon: CalendarDays,
-        },
-        {
           id: 'tournaments',
           label: 'KarateTech Tournaments',
           icon: Trophy,
           badge: 'KT 3.0',
           subItems: [
             { id: 'kt-tournaments', label: 'Discover Tournaments' },
-            { id: 'kt-drafts', label: 'Registration Drafts' },
-            { id: 'kt-monitor', label: 'KarateTech Monitor' },
+            { id: 'kt-drafts', label: 'Transfers This Session' },
+            { id: 'kt-monitor', label: 'KarateTech Monitor', roles: ['SUPERADMIN', 'SYSTEM_ADMIN'] },
           ],
         },
         {
@@ -209,20 +169,15 @@ export default function Sidebar({
           roles: ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN', 'FINANCE', 'OBSERVER'],
         },
         {
-          id: 'documents',
-          label: 'Document Hub',
-          icon: FileText,
-        },
-        {
           id: 'activity',
           label: 'Activity Centre',
-          icon: MessageSquare,
+          icon: History,
+          roles: ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN', 'CLUB_CO_ADMIN'],
         },
         {
           id: 'settings',
-          label: 'System Settings',
+          label: 'My Profile & Security',
           icon: Settings,
-          roles: ['SUPERADMIN', 'SYSTEM_ADMIN', 'CLUB_ADMIN'],
         },
       ],
     },
@@ -313,16 +268,19 @@ export default function Sidebar({
                 return null;
               }
 
-              const isMainActive = currentModule === item.id || currentModule.startsWith(`${item.id}-`);
-              const isSubExpanded = expandedMenus[item.id];
+              const isMainActive = currentModule === item.id || Boolean(item.subItems?.some(sub => sub.id === currentModule));
+              const isSubExpanded = expandedMenus[item.id] ?? isMainActive;
               const IconComponent = item.icon;
 
               return (
                 <div key={item.id} className="space-y-0.5">
                   <button
+                    aria-label={item.label}
+                    aria-expanded={item.subItems ? isSubExpanded : undefined}
+                    aria-current={!item.subItems && isMainActive ? 'page' : undefined}
                     onClick={() => {
                       if (item.subItems) {
-                        toggleSubmenu(item.id);
+                        setExpandedMenus(prev => ({ ...prev, [item.id]: !isSubExpanded }));
                         if (collapsed) onToggleCollapse();
                       } else {
                         onSelectModule(item.id);
@@ -368,6 +326,7 @@ export default function Sidebar({
                         return (
                           <button
                             key={sub.id}
+                            aria-current={isSubActive ? 'page' : undefined}
                             onClick={() => onSelectModule(sub.id)}
                             className={`w-full text-left min-h-11 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                               isSubActive

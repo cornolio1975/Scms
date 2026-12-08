@@ -29,11 +29,12 @@ import {
 interface VolunteerSystemProps {
   clubId?: string;
   branchId?: string;
+  initialTab?: 'assignments' | 'registry';
 }
 
-export default function VolunteerSystem({ clubId, branchId }: VolunteerSystemProps = {}) {
+export default function VolunteerSystem({ clubId, branchId, initialTab = 'assignments' }: VolunteerSystemProps = {}) {
   const { currentUser, activeClub, activeBranch, activeRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<'assignments' | 'registry' | 'duty-dispatch'>('assignments');
+  const [activeTab, setActiveTab] = useState<'assignments' | 'registry' | 'duty-dispatch'>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
