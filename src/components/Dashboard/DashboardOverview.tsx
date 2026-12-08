@@ -73,6 +73,9 @@ export default function DashboardOverview({ onSelectModule }: DashboardOverviewP
     try {
       // 1. Authoritatively sync all clubs, branches, members, and approvals from Supabase
       const syncResult = await store.syncFromCloud();
+      if (!syncResult.success) {
+        throw new Error('Cloud sync did not complete.');
+      }
 
       // 2. Refresh AuthContext session and permissions
       if (refreshSession) {
