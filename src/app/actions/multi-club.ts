@@ -5,33 +5,23 @@ import { createPrivilegedClient } from '@/utils/supabase/privileged-client';
 import { revalidatePath } from 'next/cache';
 import { reviewClubRegistration } from '@/lib/server/club-registration-review';
 import { readPlatformKpis } from '@/lib/platform-kpis';
-import { createClient as createServiceClient } from '@supabase/supabase-js';
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return null;
-  return createServiceClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
 /**
  * Server-side authorization for privileged club actions. Roles are read from the database for the
  * authenticated session; client-supplied identity, mock-store roles and browser state are never trusted.
  * Platform admins pass for any club; club admins pass only for their own club (when allowClubAdmin is set).
  */
-async function authorizeClubAction(opts: { clubId?: string; allowClubAdmin?: boolean } = {}): Promise<{ ok: true; userId: string } | { ok: false; error: string }> {
+async function authorizeClubAction(opts: { clubId?: string; allowClubAdmin?: boolean } = {}): Promise<{ ok: true; userId: string; session: Awaited<ReturnType<typeof createClient>> } | { ok: false; error: string }> {
   const session = await createClient();
   const { data: { user } } = await session.auth.getUser();
   if (!user) return { ok: false, error: 'Unauthorized: please sign in.' };
   if (user.app_metadata?.must_change_password || user.user_metadata?.temp_password) {
     return { ok: false, error: 'Update your temporary password first.' };
   }
-  const db = getAdminClient() || session;
-  const { data: roles, error } = await db.from('user_roles').select('role, club_id').eq('user_id', user.id);
+  const { data: roles, error } = await session.from('user_roles').select('role, club_id').eq('user_id', user.id);
   if (error) return { ok: false, error: 'Unable to verify permissions.' };
-  if ((roles || []).some((r: any) => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(r.role))) return { ok: true, userId: user.id };
+  if ((roles || []).some((r: any) => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(r.role))) return { ok: true, userId: user.id, session };
   if (opts.allowClubAdmin && opts.clubId && (roles || []).some((r: any) => ['CLUB_ADMIN', 'CLUB_CO_ADMIN'].includes(r.role) && r.club_id === opts.clubId)) {
-    return { ok: true, userId: user.id };
+    return { ok: true, userId: user.id, session };
   }
   return { ok: false, error: 'Forbidden: you do not have permission for this action.' };
 }
@@ -41,20 +31,9 @@ async function authorizeClubAction(opts: { clubId?: string; allowClubAdmin?: boo
  */
 export async function getPlatformKpisAction() {
   try {
-    const sessionClient = await createClient();
-    const { data: { user } } = await sessionClient.auth.getUser();
-    if (!user) return { success: false, error: 'Not authenticated' };
-    const { data: roles } = await sessionClient.from('user_roles').select('role').eq('user_id', user.id);
-    if (!roles?.some(r => ['SUPERADMIN', 'SYSTEM_ADMIN'].includes(r.role))) {
-      return { success: false, error: 'Platform metrics are restricted to platform administrators' };
-    }
-    const adminClient = getAdminClient();
-    // Never substitute browser/sample records for persisted platform metrics.
-    // A publishable client cannot guarantee platform-wide counts under RLS.
-    if (!adminClient || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return { success: false, error: 'Platform database metrics are unavailable: server configuration is incomplete.' };
-    }
-    const kpis = await readPlatformKpis(adminClient);
+    const authz = await authorizeClubAction();
+    if (!authz.ok) return { success: false, error: authz.error };
+    const kpis = await readPlatformKpis(createPrivilegedClient() ?? authz.session);
     return { success: true, kpis };
 
   } catch (error: any) {
@@ -102,18 +81,10 @@ export async function syncAllCloudDataAction() {
       return { success: false, error: 'Failed to sync cloud data.' };
     }
 
-    const rawClubs = clubsRes.data || [];
-    const validClubs = rawClubs.filter((c: any) =>
-      !c.name.toLowerCase().includes('test club') &&
-      !c.name.toLowerCase().includes('ui test') &&
-      !c.name.toLowerCase().includes('kt test') &&
-      !c.name.toLowerCase().includes('lf club')
-    );
-
     return {
       success: true,
       data: {
-        clubs: validClubs,
+        clubs: clubsRes.data || [],
         branches: branchesRes.data || [],
         members: membersRes.data || [],
         approvals: approvalsRes.data || [],
@@ -142,98 +113,51 @@ export async function getClubsListAction(params: {
   try {
     const authz = await authorizeClubAction();
     if (!authz.ok) return { success: false, error: authz.error } as any;
-    const adminClient = getAdminClient();
-    const { store } = await import('@/lib/store');
-    const storeClubs = store.getClubs();
+    const adminClient = createPrivilegedClient() ?? authz.session;
     const page = params.page || 1;
     const limit = params.limit || 10;
 
-    let allClubs: any[] = [];
-    let isDbAuthoritative = false;
+    const { data, error } = await adminClient
+      .from('clubs')
+      .select(`
+        id,
+        name,
+        display_name,
+        short_name,
+        registration_no,
+        state,
+        district,
+        city,
+        status,
+        approval_status,
+        email,
+        phone,
+        primary_admin_id,
+        created_at,
+        updated_at,
+        club_branches(id),
+        members(id)
+      `);
+    if (error) throw error;
 
-    if (adminClient) {
-      try {
-        const { data, error } = await adminClient
-          .from('clubs')
-          .select(`
-            id,
-            name,
-            display_name,
-            short_name,
-            registration_no,
-            state,
-            district,
-            city,
-            status,
-            approval_status,
-            email,
-            phone,
-            primary_admin_id,
-            created_at,
-            updated_at,
-            club_branches(id),
-            members(id)
-          `);
-        if (!error && data) {
-          isDbAuthoritative = true;
-          const filtered = data.filter(c =>
-            !c.name.toLowerCase().includes('test club') &&
-            !c.name.toLowerCase().includes('ui test') &&
-            !c.name.toLowerCase().includes('kt test') &&
-            !c.name.toLowerCase().includes('lf club')
-          );
-          allClubs = filtered.map(dc => ({
-            id: dc.id,
-            name: dc.name,
-            display_name: dc.display_name || dc.name,
-            short_name: dc.short_name || dc.display_name || dc.name,
-            registration_no: dc.registration_no || '',
-            state: dc.state || 'Selangor',
-            district: dc.district || '',
-            city: dc.city || '',
-            status: dc.status || 'Active',
-            approval_status: dc.approval_status || 'APPROVED',
-            email: dc.email || '',
-            phone: dc.phone || '',
-            branchCount: Array.isArray(dc.club_branches) ? dc.club_branches.length : 0,
-            memberCount: Array.isArray(dc.members) ? dc.members.length : 0,
-            created_at: dc.created_at || new Date().toISOString(),
-            updated_at: dc.updated_at || new Date().toISOString()
-          }));
-        }
-      } catch (e) {
-        console.warn('DB clubs query failed, using store:', e);
-      }
-    }
-
-    if (!isDbAuthoritative) {
-      allClubs = storeClubs.filter(sc => !sc.id.startsWith('Scms-CLUB-') && sc.id !== '11111111-1111-1111-1111-111111111111').map(sc => {
-        const branches = store.getBranches(sc.id);
-        const members = store.getMembers(sc.id);
-        const safeDisplayName = (sc.displayName && sc.displayName.length <= 30)
-          ? sc.displayName
-          : (sc.shortName && sc.shortName.length <= 30 ? sc.shortName : sc.name.substring(0, 30).trim());
-
-        return {
-          id: sc.id,
-          name: sc.name,
-          display_name: safeDisplayName,
-          short_name: sc.shortName,
-          registration_no: sc.registrationNo,
-          state: sc.state,
-          district: sc.district || '',
-          city: sc.city,
-          status: sc.status,
-          approval_status: (sc as any).approvalStatus || (sc.status === 'Active' ? 'APPROVED' : 'PENDING'),
-          email: sc.email,
-          phone: sc.phone,
-          branchCount: branches.length || sc.branchCount || 1,
-          memberCount: members.length || sc.memberCount || 0,
-          created_at: sc.createdAt,
-          updated_at: sc.updatedAt
-        };
-      });
-    }
+    let allClubs = data.map(dc => ({
+      id: dc.id,
+      name: dc.name,
+      display_name: dc.display_name || dc.name,
+      short_name: dc.short_name || dc.display_name || dc.name,
+      registration_no: dc.registration_no || '',
+      state: dc.state || 'Selangor',
+      district: dc.district || '',
+      city: dc.city || '',
+      status: dc.status || 'Active',
+      approval_status: dc.approval_status || 'APPROVED',
+      email: dc.email || '',
+      phone: dc.phone || '',
+      branchCount: Array.isArray(dc.club_branches) ? dc.club_branches.length : 0,
+      memberCount: Array.isArray(dc.members) ? dc.members.length : 0,
+      created_at: dc.created_at || new Date().toISOString(),
+      updated_at: dc.updated_at || new Date().toISOString()
+    }));
 
     // 3. Search Filter
     if (params.search && params.search.trim()) {
@@ -310,7 +234,7 @@ export async function getClubDetailsAction(clubId: string) {
   try {
     const authz = await authorizeClubAction({ clubId, allowClubAdmin: true });
     if (!authz.ok) return { success: false, error: authz.error } as any;
-    const adminClient = getAdminClient();
+    const adminClient = createPrivilegedClient() ?? authz.session;
     const { store } = await import('@/lib/store');
 
     // 1. Check Store first for Scms- clubs or matched clubs
@@ -513,15 +437,15 @@ export async function updateClubStatusAction(params: {
   try {
     const authz = await authorizeClubAction();
     if (!authz.ok) return { success: false, error: authz.error } as any;
-    const adminClient = getAdminClient();
+    const adminClient = createPrivilegedClient();
     const effectiveApproval = params.approvalStatus || (params.status === 'Active' ? 'APPROVED' : params.status === 'Rejected' ? 'REJECTED' : 'PENDING');
 
-    if (adminClient && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(params.clubId)) {
-      const { data: club, error: clubError } = await adminClient.from('clubs')
+    if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(params.clubId)) {
+      const { data: club, error: clubError } = await authz.session.from('clubs')
         .select('status, primary_admin_id').eq('id', params.clubId).maybeSingle();
       if (clubError) throw clubError;
       if (club?.status === 'PENDING_APPROVAL' && club.primary_admin_id) {
-        const { data: registration, error } = await adminClient.from('approval_requests')
+        const { data: registration, error } = await authz.session.from('approval_requests')
           .select('id').eq('club_id', params.clubId).eq('user_id', club.primary_admin_id)
           .eq('requested_role', 'CLUB_ADMIN').eq('status', 'PENDING_APPROVAL')
           .is('branch_id', null).maybeSingle();
@@ -530,6 +454,7 @@ export async function updateClubStatusAction(params: {
           if (params.status !== 'Active' && params.status !== 'Rejected') {
             return { success: false, error: 'Approve or reject this club registration first.' };
           }
+          if (!adminClient) return { success: false, error: 'Club registration review requires the server database key.' };
           const result = await reviewClubRegistration(adminClient, registration.id, authz.userId,
             params.status === 'Active' ? 'APPROVE' : 'REJECT');
           if ('error' in result) return { success: false, error: result.error };
@@ -539,72 +464,25 @@ export async function updateClubStatusAction(params: {
       }
     }
 
-    // 1. In-memory / Mock Store Support
-    const { store } = await import('@/lib/store');
-    const mockClub = store.getClubById(params.clubId) || store.getClubs().find(c => c.id === params.clubId || c.name.toLowerCase() === params.clubId.toLowerCase());
-    if (mockClub) {
-      mockClub.status = params.status as any;
-      (mockClub as any).approvalStatus = effectiveApproval;
-      (mockClub as any).approval_status = effectiveApproval;
-      mockClub.updatedAt = new Date().toISOString();
+    const { data: updatedClub, error: updateError } = await authz.session.from('clubs')
+      .update({
+        status: params.status,
+        approval_status: effectiveApproval,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', params.clubId)
+      .select('id')
+      .maybeSingle();
+    if (updateError) throw updateError;
+    if (!updatedClub) return { success: false, error: 'Club not found or the status update was denied.' };
 
-      // Update approval records in store
-      const app = store.approvals.find(a => a.clubId === mockClub.id);
-      if (app) {
-        app.status = effectiveApproval === 'APPROVED' ? 'Approved' : effectiveApproval === 'REJECTED' ? 'Rejected' : 'Pending';
-        app.reviewedByName = 'SuperAdmin';
-        app.reviewedAt = new Date().toISOString();
-        if (params.reason) app.decisionNotes = params.reason;
-      } else {
-        store.approvals.unshift({
-          id: `Scms-APP-${Date.now()}`,
-          type: 'Club Profile Change',
-          title: `Status update: ${mockClub.name}`,
-          clubId: mockClub.id,
-          clubName: mockClub.name,
-          submittedByUserId: 'usr-superadmin-01',
-          submittedByName: 'SuperAdmin',
-          submittedAt: new Date().toISOString(),
-          status: effectiveApproval === 'APPROVED' ? 'Approved' : effectiveApproval === 'REJECTED' ? 'Rejected' : 'Pending',
-          reviewedByName: 'SuperAdmin',
-          reviewedAt: new Date().toISOString(),
-          decisionNotes: params.reason || `Status updated to ${params.status}`,
-          payload: {}
-        });
-      }
-
-      store.logActivity(
-        'SuperAdmin',
-        `Club Status: ${params.status}`,
-        `Club "${mockClub.name}" status changed to ${params.status} (${effectiveApproval})${params.reason ? ': ' + params.reason : ''}`,
-        'APPROVAL',
-        mockClub.id
-      );
-    }
-
-    // 2. Supabase DB update via adminClient (bypasses RLS)
-    if (adminClient) {
-      try {
-        const updates: Record<string, any> = {
-          status: params.status,
-          approval_status: effectiveApproval,
-          updated_at: new Date().toISOString()
-        };
-
-        // If UUID or match by ID or Name
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.clubId);
-        if (isUuid) {
-          await adminClient.from('clubs').update(updates).eq('id', params.clubId);
-          await adminClient.from('approval_requests').update({
-            status: effectiveApproval === 'APPROVED' ? 'APPROVED' : effectiveApproval === 'REJECTED' ? 'REJECTED' : 'PENDING_APPROVAL',
-            reviewed_at: new Date().toISOString()
-          }).eq('club_id', params.clubId).neq('requested_role', 'CLUB_ADMIN');
-        } else if (mockClub) {
-          await adminClient.from('clubs').update(updates).ilike('name', mockClub.name);
-        }
-      } catch (dbErr) {
-        console.warn('Supabase DB club status update warning:', dbErr);
-      }
+    const { error: approvalError } = await authz.session.from('approval_requests').update({
+      status: effectiveApproval === 'APPROVED' ? 'APPROVED' : effectiveApproval === 'REJECTED' ? 'REJECTED' : 'PENDING_APPROVAL',
+      reviewed_at: new Date().toISOString(),
+    }).eq('club_id', params.clubId).neq('requested_role', 'CLUB_ADMIN');
+    if (approvalError) {
+      console.error('Error updating related approvals:', approvalError);
+      return { success: false, error: 'Club status was saved, but related approvals could not be updated.' };
     }
 
     revalidatePath('/dashboard');
@@ -875,7 +753,7 @@ export async function assignClubAdminAction(
     const authz = await authorizeClubAction({ clubId, allowClubAdmin: true });
     if (!authz.ok) return { success: false, error: authz.error };
 
-    const adminClient = getAdminClient();
+    const adminClient = createPrivilegedClient();
     if (!adminClient) return { success: false, error: 'Database service unavailable.' };
 
     // Resolve profile ID from targetUserId, members.profile_id, or email
@@ -996,7 +874,7 @@ export async function assignClubOfficialRoleAction(params: {
     const authz = await authorizeClubAction({ clubId, allowClubAdmin: true });
     if (!authz.ok) return { success: false, error: authz.error };
 
-    const adminClient = getAdminClient();
+    const adminClient = createPrivilegedClient();
     if (!adminClient) return { success: false, error: 'Database service unavailable.' };
 
     if (branchId) {
@@ -1160,7 +1038,8 @@ export async function deleteClubAction(clubId: string, operatorName: string = 'S
   try {
     const authz = await authorizeClubAction();
     if (!authz.ok) return { success: false, error: authz.error };
-    const adminClient = getAdminClient();
+    const adminClient = createPrivilegedClient();
+    if (!adminClient) return { success: false, error: 'Database service unavailable.' };
 
     // 1. Delete from in-memory / localStorage store
     try {
