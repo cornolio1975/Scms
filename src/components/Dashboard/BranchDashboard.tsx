@@ -1,15 +1,29 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { getBranchDashboard } from '@/app/actions/branch-dashboard';
+
+type BranchDashboardResult =
+  | { success: true; branchName: string; memberCount: number }
+  | { success: false; error: string };
+
 export default function BranchDashboard({ clubId, branchId, onSelectModule }: { clubId?: string; branchId?: string; onSelectModule: (id: string) => void }) {
-  const [result, setResult] = useState<Awaited<ReturnType<typeof getBranchDashboard>> | null>(null);
+  const [result, setResult] = useState<BranchDashboardResult | null>(null);
   useEffect(() => {
-    let disposed = false;
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (clubId) params.set('club_id', clubId);
+    if (branchId) params.set('branch_id', branchId);
     setResult(null);
-    getBranchDashboard(clubId, branchId)
-      .then(data => { if (!disposed) setResult(data); })
-      .catch(() => { if (!disposed) setResult({ success: false, error: 'Unable to load your assigned branch dashboard.' }); });
-    return () => { disposed = true; };
+    fetch(`/api/branch/dashboard?${params}`, { signal: controller.signal, cache: 'no-store' })
+      .then(async response => {
+        const data: BranchDashboardResult = await response.json();
+        if (!controller.signal.aborted) setResult(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setResult({ success: false, error: 'Unable to load your assigned branch dashboard.' });
+        }
+      });
+    return () => controller.abort();
   }, [clubId, branchId]);
   if (!result) return <p>Loading your branch dashboard…</p>;
   if (!result.success) return <p role="alert">{result.error}</p>;
