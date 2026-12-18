@@ -63,6 +63,15 @@ const LEGACY_BRANCH_ID_MAP: Record<string, string> = {
   'scms-club-000001-b003': '33333333-3333-3333-3333-333333333333',
 };
 
+export function normalizeScopeIds(clubId?: string | null, branchId?: string | null) {
+  const club = clubId?.trim() || '';
+  const branch = branchId?.trim() || '';
+  return {
+    clubId: LEGACY_CLUB_ID_MAP[club.toLowerCase()] || club,
+    branchId: LEGACY_BRANCH_ID_MAP[branch.toLowerCase()] || branch,
+  };
+}
+
 /**
  * Resolves and strictly validates the caller's club and branch authorization using trusted
  * server-side user_roles records. Never trusts client-supplied role claims.
@@ -80,8 +89,7 @@ export async function resolveAuthorizedScope(params: {
     throw new ScopeAuthorizationError(401, 'UNAUTHENTICATED', 'Authentication required.');
   }
 
-  const rawClubTrimmed = clubId ? clubId.trim() : '';
-  const cleanClubId = LEGACY_CLUB_ID_MAP[rawClubTrimmed.toLowerCase()] || rawClubTrimmed;
+  const { clubId: cleanClubId, branchId: mappedBranchId } = normalizeScopeIds(clubId, branchId);
   if (!cleanClubId || !UUID_REGEX.test(cleanClubId)) {
     throw new ScopeAuthorizationError(
       400,
@@ -90,8 +98,6 @@ export async function resolveAuthorizedScope(params: {
     );
   }
 
-  const rawBranchId = branchId ? branchId.trim() : '';
-  const mappedBranchId = LEGACY_BRANCH_ID_MAP[rawBranchId.toLowerCase()] || rawBranchId;
   const cleanBranchId =
     mappedBranchId &&
     mappedBranchId.toUpperCase() !== 'ALL' &&
